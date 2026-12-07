@@ -3,9 +3,9 @@ import { verifyAuth } from '@/lib/auth/verifyAuth'
 import { destinyAuthHandler } from '@/lib/destiny/apiHandler'
 import { getDestinyUserBySiteUserId } from '@/lib/destiny/destinyUserStore'
 import { invalidateOverviewCache } from '@/lib/destiny/overviewCache'
-import { scheduleScoringHistoryBackfill } from '@/lib/destiny/historyBackfill'
 import { syncRunsForUser } from '@/lib/destiny/runIngestion'
 import { syncHistoryDepth } from '@/lib/destiny/runLookup'
+import { SYNC_NEW_PGCR_LIMIT, SYNC_TIME_BUDGET_MS, parseSyncCursor } from '@/lib/destiny/syncBatch'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,9 +22,9 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    let body: { includePrevious?: boolean; pages?: number } = {}
+    let body: { includePrevious?: boolean; pages?: number; cursor?: unknown } = {}
     try {
-      body = (await req.json()) as { includePrevious?: boolean; pages?: number }
+      body = (await req.json()) as { includePrevious?: boolean; pages?: number; cursor?: unknown }
     } catch {
       body = {}
     }
@@ -34,11 +34,16 @@ export async function POST(req: NextRequest) {
     })
 
     try {
-      const result = await syncRunsForUser(stored, depth)
-      scheduleScoringHistoryBackfill()
+      const result = await syncRunsForUser(stored, {
+        ...depth,
+        cursor: parseSyncCursor(body.cursor),
+        maxNewImports: SYNC_NEW_PGCR_LIMIT,
+        timeBudgetMs: SYNC_TIME_BUDGET_MS,
+      })
       if (result.synced > 0 || result.imported > 0) {
         invalidateOverviewCache()
       }
+      const caughtUp = `Synced ${result.synced} run(s) · ${result.builds} build(s) captured${result.imported ? ` · ${result.imported} new` : ''}.`
       return NextResponse.json({
         ok: true,
         synced: result.synced,
@@ -47,7 +52,9 @@ export async function POST(req: NextRequest) {
         skipped: result.skipped,
         builds: result.builds,
         newRuns: result.newRuns,
-        message: `Synced ${result.synced} run(s) · ${result.builds} build(s) captured${result.imported ? ` · ${result.imported} new` : ''}.`,
+        hasMore: result.hasMore,
+        cursor: result.cursor,
+        message: result.hasMore ? `${caughtUp} More runs are still catching up.` : caughtUp,
       })
     } catch (error) {
       console.error('[destiny/runs/sync]', error)

@@ -23,9 +23,13 @@ export function useAutoBungieSync(bungie: BungieLinkValue) {
 
     const tick = async () => {
       if (cancelled) return
-      const result = await syncRunsRef.current({ silent: true })
+      const result = await syncRunsRef.current({ silent: true, background: true })
       if (cancelled) return
 
+      if (result.hasMore) {
+        schedule(2_000)
+        return
+      }
       const foundNew = (result.imported ?? 0) > 0
       schedule(foundNew ? SYNC_RECENT_MS : SYNC_ACTIVE_MS)
     }

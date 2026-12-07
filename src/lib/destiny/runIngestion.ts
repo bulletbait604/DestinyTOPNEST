@@ -27,7 +27,16 @@ import {
 } from '@/lib/destiny/runLookup'
 import { isPantheonActivityName, squadKeyFromMembers } from '@/lib/destiny/pantheonActivities'
 import {
+  advanceSyncCursor,
+  emptySyncCursor,
+  pagesForSyncMode,
+  planSyncImports,
+  SYNC_MODE_SPECS,
+  type SyncCursor,
+} from '@/lib/destiny/syncBatch'
+import {
   ensureDestinyIndexes,
+  findExistingPgcrIds,
   getAdminReviewByRunId,
   getRunRecordById,
   queueAdminReview,
@@ -46,9 +55,6 @@ import type {
   RunTeamMember,
 } from '@/lib/destiny/types'
 
-const RAID_MODE = 4
-const DUNGEON_MODE = 82
-const ALL_PVE_MODE = 7
 const SYNC_COUNT = 15
 
 interface ActivityHistoryRow extends ActivityHistoryRowLike {
@@ -209,33 +215,6 @@ async function mergeRunRecordOnResync(
   }
 }
 
-async function fetchActivityList(
-  membershipType: number,
-  membershipId: string,
-  characterId: string,
-  mode: number,
-  accessToken: string | undefined,
-  pages: number,
-  countPerPage: number
-): Promise<ActivityHistoryRow[]> {
-  const rows: ActivityHistoryRow[] = []
-  for (let page = 0; page < pages; page += 1) {
-    const response = (await getActivityHistory(
-      membershipType,
-      membershipId,
-      characterId,
-      mode,
-      countPerPage,
-      accessToken,
-      page
-    )) as { activities?: ActivityHistoryRow[] }
-    const batch = response?.activities ?? []
-    rows.push(...batch)
-    if (batch.length < countPerPage) break
-  }
-  return rows
-}
-
 async function pgcrToRunRecord(
   instanceId: string,
   activityTypeHint: ActivityType,
@@ -394,11 +373,20 @@ type SyncResult = {
     pointsAwarded: number
     verificationStatus: RunRecord['verificationStatus']
   }[]
+  hasMore: boolean
+  cursor: SyncCursor | null
 }
 
 export type ScoreRunRequest = { instanceId: string; type: 'raid' | 'dungeon' }
 
-export async function syncRunsForUser(stored: StoredDestinyUser, options: SyncDepthOptions = {}): Promise<SyncResult> {
+export async function syncRunsForUser(
+  stored: StoredDestinyUser,
+  options: SyncDepthOptions & {
+    maxNewImports?: number
+    timeBudgetMs?: number
+    cursor?: SyncCursor
+  } = {}
+): Promise<SyncResult> {
   await ensureDestinyIndexes()
 
   const accessToken = (await getValidAccessToken(stored)) ?? undefined
@@ -428,131 +416,197 @@ export async function syncRunsForUser(stored: StoredDestinyUser, options: SyncDe
   let skipped = 0
   let builds = 0
   const newRuns: SyncResult['newRuns'] = []
+  const maxNew = options.maxNewImports ?? Number.POSITIVE_INFINITY
+  const budgetMs = options.timeBudgetMs ?? Number.POSITIVE_INFINITY
+  const started = Date.now()
+  let cursor = options.cursor ?? emptySyncCursor()
+  let importedNew = 0
+  let hasMore = false
+  const characterCount = characterIds.length
 
-  for (const characterId of characterIds) {
-    for (const [mode, activityTypeHint, pantheonOnly] of [
-      [RAID_MODE, 'raid', false],
-      [DUNGEON_MODE, 'dungeon', false],
-      [ALL_PVE_MODE, 'pantheon', true],
-    ] as const) {
-      const deep = mode === RAID_MODE || mode === DUNGEON_MODE
-      const includePrevious = depth.includePrevious && deep
-      let activities: ActivityHistoryRow[] = []
-      try {
-        activities = await fetchActivityList(
-          membershipType,
-          membershipId,
-          characterId,
-          mode,
+  const importOne = async (
+    instanceId: string,
+    activityTypeHint: ActivityType,
+    pantheonOnly: boolean,
+    row: ActivityHistoryRow,
+    includePrevious: boolean,
+    activityKind: 'raid' | 'dungeon' | 'pantheon'
+  ) => {
+    try {
+      const result = await pgcrToRunRecord(
+        instanceId,
+        activityTypeHint,
+        stored.userId,
+        stored.bungieDisplayName,
+        stored.clanId,
+        {
+          pantheonOnly,
+          historyRow: row,
           accessToken,
-          deep ? depth.pages : 1,
-          deep ? depth.countPerPage : SYNC_COUNT
-        )
-      } catch (err) {
-        console.warn('[runIngestion] activity history failed', { mode, characterId, err })
-        continue
+          clanMembershipIds,
+          clanName: stored.clanName,
+          ownerMembershipId: stored.bungieMembershipId || undefined,
+        }
+      )
+      if (!result) {
+        skipped++
+        return
       }
 
-      for (const row of activities) {
-        const instanceId = row.activityDetails?.instanceId
-        if (!instanceId || seen.has(instanceId)) continue
-        const activityKind = activityTypeHint === 'pantheon' ? 'pantheon' : activityTypeHint
-        if (!shouldImportActivity(row.period, includePrevious, activityKind)) continue
-        seen.add(instanceId)
+      let { record, pgcr } = result
+      if (!shouldImportActivity(record.completedAt, includePrevious, activityKind)) {
+        skipped++
+        return
+      }
+      if (activityKind !== 'pantheon') record.scoredInActiveSeason = true
 
-        try {
-          const result = await pgcrToRunRecord(
-            instanceId,
-            activityTypeHint,
-            stored.userId,
-            stored.bungieDisplayName,
-            stored.clanId,
-            {
-              pantheonOnly,
-              historyRow: row,
-              accessToken,
-              clanMembershipIds,
-              clanName: stored.clanName,
-              ownerMembershipId: stored.bungieMembershipId || undefined,
-            }
-          )
-          if (!result) {
-            skipped++
-            continue
-          }
+      const existing = await getRunRecordById(record.id)
+      if (existing) {
+        const review = await getAdminReviewByRunId(record.id)
+        record = await mergeRunRecordOnResync(existing, record, review)
+      }
+      if (activityKind !== 'pantheon' || existing?.scoredInActiveSeason) record.scoredInActiveSeason = true
 
-          let { record, pgcr } = result
-          if (!shouldImportActivity(record.completedAt, includePrevious, activityKind)) {
-            skipped++
-            continue
-          }
-          if (activityKind !== 'pantheon') record.scoredInActiveSeason = true
+      const isNew = !(await runRecordExists(record.id))
+      await saveRunRecord(record)
 
-          const existing = await getRunRecordById(record.id)
-          if (existing) {
-            const review = await getAdminReviewByRunId(record.id)
-            record = await mergeRunRecordOnResync(existing, record, review)
-          }
-          if (activityKind !== 'pantheon' || existing?.scoredInActiveSeason) record.scoredInActiveSeason = true
+      if (
+        record.verificationStatus === 'verified' &&
+        (record.pointsAwarded ?? 0) > 0 &&
+        stored.bungieMembershipId
+      ) {
+        await recordRunBonds(record, stored.bungieMembershipId).catch((err) =>
+          console.warn('[runIngestion] bond persist failed', { runId: record.id, err })
+        )
+      }
 
-          const isNew = !(await runRecordExists(record.id))
-          await saveRunRecord(record)
+      if (isNew) {
+        imported++
+        newRuns.push({
+          activityName: record.activityName,
+          activityType: record.type,
+          pointsAwarded: record.pointsAwarded ?? 0,
+          verificationStatus: record.verificationStatus,
+        })
+      }
 
-          if (
-            record.verificationStatus === 'verified' &&
-            (record.pointsAwarded ?? 0) > 0 &&
-            stored.bungieMembershipId
-          ) {
-            await recordRunBonds(record, stored.bungieMembershipId).catch((err) =>
-              console.warn('[runIngestion] bond persist failed', { runId: record.id, err })
-            )
-          }
-
-          if (isNew) {
-            imported++
-            newRuns.push({
-              activityName: record.activityName,
-              activityType: record.type,
-              pointsAwarded: record.pointsAwarded ?? 0,
-              verificationStatus: record.verificationStatus,
-            })
-          }
-
-          if (record.verificationStatus === 'verified' || record.verificationStatus === 'flagged') {
-            const memberBuilds = await extractAllBuildsFromPgcr(pgcr, record, membershipId)
-            for (const build of memberBuilds) {
-              await saveBuildSnapshot(build)
-              builds++
-            }
-          }
-
-          if (record.verificationStatus === 'flagged') {
-            const review = await getAdminReviewByRunId(record.id)
-            const reviewClosed =
-              review?.status === 'approved' || review?.status === 'rejected'
-            if (!reviewClosed) {
-              flagged++
-              await queueAdminReview({
-                id: `review-${record.id}`,
-                runId: record.id,
-                suspiciousScore: record.suspiciousScore,
-                aiSummary: record.aiReview?.summary ?? 'Flagged for manual review',
-                status: 'pending',
-                run: record,
-              })
-            }
-          }
-
-          synced++
-        } catch (err) {
-          console.warn('[runIngestion] PGCR failed', instanceId, err)
-          skipped++
+      if (record.verificationStatus === 'verified' || record.verificationStatus === 'flagged') {
+        const memberBuilds = await extractAllBuildsFromPgcr(pgcr, record, membershipId)
+        for (const build of memberBuilds) {
+          await saveBuildSnapshot(build)
+          builds++
         }
       }
+
+      if (record.verificationStatus === 'flagged') {
+        const review = await getAdminReviewByRunId(record.id)
+        const reviewClosed = review?.status === 'approved' || review?.status === 'rejected'
+        if (!reviewClosed) {
+          flagged++
+          await queueAdminReview({
+            id: `review-${record.id}`,
+            runId: record.id,
+            suspiciousScore: record.suspiciousScore,
+            aiSummary: record.aiReview?.summary ?? 'Flagged for manual review',
+            status: 'pending',
+            run: record,
+          })
+        }
+      }
+
+      synced++
+    } catch (err) {
+      console.warn('[runIngestion] PGCR failed', instanceId, err)
+      skipped++
     }
   }
 
-  return { synced, imported, flagged, skipped, builds, newRuns }
+  const overBudget = () => Date.now() - started >= budgetMs
+
+  while (cursor.character < characterCount) {
+    if (Number.isFinite(maxNew) && importedNew >= maxNew) {
+      hasMore = true
+      break
+    }
+    if (overBudget()) {
+      hasMore = true
+      break
+    }
+    const spec = SYNC_MODE_SPECS[cursor.mode]
+    if (!spec) {
+      cursor = { character: cursor.character + 1, mode: 0, page: 0 }
+      continue
+    }
+    const characterId = characterIds[cursor.character]
+    if (!characterId) break
+    const countPerPage = spec.deep ? depth.countPerPage : SYNC_COUNT
+    const includePrevious = depth.includePrevious && spec.deep
+    const activityKind = spec.hint
+    let activities: ActivityHistoryRow[] = []
+    try {
+      const response = (await getActivityHistory(
+        membershipType,
+        membershipId,
+        characterId,
+        spec.mode,
+        countPerPage,
+        accessToken,
+        cursor.page
+      )) as { activities?: ActivityHistoryRow[] }
+      activities = response?.activities ?? []
+    } catch (err) {
+      console.warn('[runIngestion] activity history failed', { mode: spec.mode, characterId, err })
+      const next = advanceSyncCursor(cursor, { characterCount, shortPage: true, depthPages: depth.pages })
+      cursor = next.cursor
+      if (next.done) {
+        hasMore = false
+        break
+      }
+      continue
+    }
+
+    const pageRows: { instanceId: string; row: ActivityHistoryRow }[] = []
+    for (const row of activities) {
+      const instanceId = row.activityDetails?.instanceId
+      if (!instanceId || seen.has(instanceId)) continue
+      if (!shouldImportActivity(row.period, includePrevious, activityKind)) continue
+      seen.add(instanceId)
+      pageRows.push({ instanceId, row })
+    }
+    const known = await findExistingPgcrIds(pageRows.map((row) => row.instanceId))
+    const room = Number.isFinite(maxNew) ? Math.max(0, maxNew - importedNew) : Number.POSITIVE_INFINITY
+    const plan = planSyncImports({
+      candidates: pageRows.map((row) => ({ instanceId: row.instanceId, known: known.has(row.instanceId) })),
+      limit: room,
+    })
+    skipped += plan.skippedKnown
+    const rowById = new Map(pageRows.map((row) => [row.instanceId, row.row]))
+    let stoppedEarly = false
+    for (const instanceId of plan.importIds) {
+      if (overBudget()) {
+        stoppedEarly = true
+        hasMore = true
+        break
+      }
+      const row = rowById.get(instanceId)
+      if (!row) continue
+      await importOne(instanceId, spec.hint, spec.pantheonOnly, row, includePrevious, activityKind)
+      importedNew += 1
+    }
+    if (stoppedEarly || plan.deferred > 0) {
+      hasMore = true
+      break
+    }
+    const shortPage = activities.length < countPerPage || cursor.page + 1 >= pagesForSyncMode(cursor.mode, depth.pages)
+    const next = advanceSyncCursor(cursor, { characterCount, shortPage, depthPages: depth.pages })
+    cursor = next.cursor
+    if (next.done) {
+      hasMore = false
+      break
+    }
+  }
+
+  return { synced, imported, flagged, skipped, builds, newRuns, hasMore, cursor: hasMore ? cursor : null }
 }
 
 /** Score specific raid or dungeon PGCRs, including clears from before this season. */
@@ -645,5 +699,5 @@ export async function scoreSelectedRuns(stored: StoredDestinyUser, runs: ScoreRu
     }
   }
 
-  return { synced, imported, flagged, skipped, builds, newRuns }
+  return { synced, imported, flagged, skipped, builds, newRuns, hasMore: false, cursor: null }
 }

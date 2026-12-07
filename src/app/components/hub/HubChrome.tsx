@@ -2,7 +2,7 @@
 
 import { FormEvent, useState, type ReactNode } from 'react'
 import { MORE_NAV } from '@/app/components/hub/clarity'
-import { isBuildsPath, isMorePath } from '@/lib/destiny/pageCatalog'
+import { HUB_BAR, isBuildsPath, isMorePath } from '@/lib/destiny/pageCatalog'
 import { QuickRateHost } from '@/app/components/hub/QuickRate'
 import { DirectorIcon } from '@/app/components/hub/directorIcons'
 import { SeasonPointsBar } from '@/app/components/hub/PageHeader'
@@ -11,21 +11,10 @@ import { usePathname } from 'next/navigation'
 import { navigateDestinyTab, navigateGuardianSearch } from '@/lib/routing/tabUrl'
 import { DestinyLookCredit, DestinyLookMenu, useDestinyLook } from '@/app/components/hub/DestinyLook'
 
-const TAB_BAR: {
-  href: string
-  label: string
-  short: string
-  icon: 'home' | 'play' | 'boards' | 'ask'
-}[] = [
-  { href: '/', label: 'Home', short: 'Home', icon: 'home' },
-  { href: '/score', label: 'Score', short: 'Score', icon: 'play' },
-  { href: '/boards', label: 'Boards', short: 'Boards', icon: 'boards' },
-  { href: '/ask', label: 'Ask', short: 'Ask', icon: 'ask' },
-]
+const TAB_BAR = HUB_BAR
 
 const MORE_ITEMS = [
   { href: '/builds', label: 'Builds' },
-  { href: '/rate', label: 'Vote' },
   ...MORE_NAV.map((item) => ({ href: item.href, label: item.label })),
 ]
 
@@ -52,7 +41,7 @@ export default function HubChrome({
   const [query, setQuery] = useState('')
   const [moreOpen, setMoreOpen] = useState(false)
   const look = useDestinyLook()
-  const moreCurrent = isMorePath(pathname) || pathname === '/rate' || isBuildsPath(pathname)
+  const moreCurrent = isMorePath(pathname) || isBuildsPath(pathname)
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault()

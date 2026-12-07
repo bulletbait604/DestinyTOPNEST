@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dismissGuide, isGearTab, isGuideDismissed, MAIN_NAV, MORE_NAV, navHint } from '@/app/components/hub/clarity'
-import { routeForTab } from '@/lib/destiny/pageCatalog'
+import { HUB_BAR, routeForTab } from '@/lib/destiny/pageCatalog'
 
 describe('plain-language navigation', () => {
   it('describes the current page in one line', () => {
@@ -9,6 +9,12 @@ describe('plain-language navigation', () => {
     expect(navHint('leaderboards')).toContain('3D print')
     expect(navHint('compare')).toContain('side by side')
     expect(navHint('sherpas').toLowerCase()).toContain('sherpa')
+  })
+
+  it('puts Vote in the bar immediately before Boards', () => {
+    const labels = HUB_BAR.map((item) => item.label)
+    expect(labels).toEqual(['Home', 'Score', 'Vote', 'Boards', 'Ask'])
+    expect(labels.indexOf('Boards') - labels.indexOf('Vote')).toBe(1)
   })
 
   it('puts the main actions in the nav and keeps More to three pages', () => {

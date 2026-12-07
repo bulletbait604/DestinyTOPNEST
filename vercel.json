@@ -145,7 +145,8 @@
       "memory": 1024
     },
     "src/app/api/destiny/runs/sync/route.ts": {
-      "memory": 1024
+      "memory": 1024,
+      "maxDuration": 60
     },
     "src/app/api/destiny/auth/bungie/callback/route.ts": {
       "memory": 1024

@@ -11,7 +11,7 @@ import {
   resolveVoteTargetMembershipId,
   validateMvpVoteSubmission,
 } from '@/lib/destiny/mvpVoting'
-import { takeMvpVoteRateLimit } from '@/lib/destiny/mvpVoteRateLimit'
+import { takeDurableRateLimit } from '@/lib/destiny/rateLimitStore'
 import { ensurePendingPlayerForUnlinkedMember } from '@/lib/destiny/pendingPlayers'
 import {
   DuplicateMvpVoteError,
@@ -64,7 +64,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'action must be set or clear' }, { status: 400 })
     }
 
-    const limited = takeMvpVoteRateLimit({ userId: voterId })
+    const limited = await takeDurableRateLimit({
+      namespace: 'mvp',
+      userId: voterId,
+      limit: 60,
+      windowMs: 10 * 60 * 1000,
+    })
     if (!limited.ok) {
       return NextResponse.json(
         { error: 'Too many votes. Try again shortly.' },

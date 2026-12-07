@@ -5,19 +5,22 @@ import { optionalAuth } from '@/lib/destiny/communityBuildAccess'
 import { invalidateDestinySharedCaches, CACHE_TAGS } from '@/lib/destiny/dataCache'
 import { getDestinyUserByBungieMembershipId, getDestinyUserBySiteUserId } from '@/lib/destiny/destinyUserStore'
 import { searchGuardians } from '@/lib/destiny/guardianDirectoryData'
+import { takeDurableRateLimit } from '@/lib/destiny/rateLimitStore'
 import {
   buildQuickRateWrite,
   countTags,
   isBungieMembershipId,
   normalizeRateNote,
   parseRateTags,
+  pickSharedRun,
   quickRateId,
   recentTeammatesFromRuns,
-  takeQuickRateLimit,
   toggleRateTag,
+  type RateTag,
 } from '@/lib/destiny/quickRate'
-import { listQuickRatings, saveQuickRating } from '@/lib/destiny/quickRateStore'
+import { listQuickRatings, listQuickRatingsForTargets, saveQuickRating } from '@/lib/destiny/quickRateStore'
 import {
+  findSharedVerifiedRun,
   getReputationReviewsByReviewer,
   getRunsForParticipant,
   getTrustReviewsByReviewer,
@@ -25,7 +28,7 @@ import {
   saveReputationReview,
   saveTrustReview,
 } from '@/lib/destiny/store'
-import { voteCountsForMembership } from '@/lib/destiny/voteCounts'
+import { getVoteCountsMap, voteCountsForMembership } from '@/lib/destiny/voteCounts'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,6 +50,47 @@ export async function GET(req: NextRequest) {
       teammates = recentTeammatesFromRuns(runs, stored?.bungieMembershipId)
     }
     return NextResponse.json({ guardians: guardians.slice(0, 12), teammates })
+  }
+
+  const membershipIds = params.get('membershipIds')
+  if (membershipIds != null) {
+    const ids = Array.from(
+      new Set(
+        membershipIds
+          .split(',')
+          .map((id) => id.trim())
+          .filter((id) => isBungieMembershipId(id))
+      )
+    ).slice(0, 40)
+    const user = await optionalAuth(req).catch(() => null)
+    const voterId = user?.username.toLowerCase()
+    const [rows, votes] = await Promise.all([listQuickRatingsForTargets(ids), getVoteCountsMap(ids)])
+    const ratings: Record<
+      string,
+      {
+        counts: ReturnType<typeof countTags>
+        total: number
+        mvpVotes: number
+        newLightVotes: number
+        uselessVotes: number
+        mine: { tags: RateTag[]; note: string } | null
+      }
+    > = {}
+    for (const id of ids) {
+      const mineRows = rows.filter((row) => row.targetMembershipId === id)
+      const counts = countTags(mineRows)
+      const mine = voterId ? mineRows.find((row) => row.voterId === voterId) : undefined
+      const received = votes.get(id)
+      ratings[id] = {
+        counts,
+        total: mineRows.length,
+        mvpVotes: received?.mvpVotes ?? 0,
+        newLightVotes: counts.new_light,
+        uselessVotes: counts.useless,
+        mine: mine ? { tags: mine.tags, note: mine.note ?? '' } : null,
+      }
+    }
+    return NextResponse.json({ ratings })
   }
 
   const membershipId = params.get('membershipId')?.trim() ?? ''
@@ -72,7 +116,12 @@ export async function POST(req: NextRequest) {
   return destinyAuthHandler(req, async () => {
     const authUser = await verifyAuth(req)
     const voterId = authUser.username.toLowerCase()
-    const limited = takeQuickRateLimit({ userId: voterId })
+    const limited = await takeDurableRateLimit({
+      namespace: 'quick-rate',
+      userId: voterId,
+      limit: 30,
+      windowMs: 10 * 60 * 1000,
+    })
     if (!limited.ok) {
       return NextResponse.json(
         { error: 'Too many ratings. Try again shortly.' },
@@ -140,12 +189,17 @@ export async function POST(req: NextRequest) {
         })
       }
 
-      const [runs, usersById, trusts, reps] = await Promise.all([
+      const [participantRuns, usersById, trusts, reps] = await Promise.all([
         getRunsForParticipant(voterId, stored?.bungieMembershipId, 50),
         loadUsersMap(),
         getTrustReviewsByReviewer(voterId),
         getReputationReviewsByReviewer(voterId),
       ])
+      let runs = participantRuns
+      if (!pickSharedRun(runs, voterId, stored?.bungieMembershipId, targetMembershipId, preferredRunId)) {
+        const older = await findSharedVerifiedRun(voterId, stored?.bungieMembershipId, targetMembershipId)
+        if (older && !runs.some((run) => run.id === older.id)) runs = [older, ...runs]
+      }
       const existingTrust = trusts.find((review) => review.reviewedMembershipId === targetMembershipId)
       const existingReputation = reps.find((review) => review.reviewedUserId === targetSiteUserId)
 
