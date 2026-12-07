@@ -620,6 +620,7 @@ export interface ActivityRunGuardian {
 export interface ActivityRunForVote {
   runId: string
   activityName: string
+  activityId?: number
   activityRef?: DestinyIconRef
   type: ActivityType
   completedAt: string

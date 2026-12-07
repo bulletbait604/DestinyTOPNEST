@@ -1,0 +1,126 @@
+/*
+ * Shared Destiny director tokens. Panels stay dark slate with thin borders
+ * and corner ticks. Buttons stay rounded.
+ */
+:root {
+  --d2-ink: #f4f1e8;
+  --d2-muted: #c5ccd6;
+  --d2-slate: #10151c;
+  --d2-panel: #161d27;
+  --d2-line: rgba(232, 214, 168, 0.38);
+  --d2-gold: #f5dc56;
+  --d2-arc: #73d2ff;
+  --d2-exotic: #e8c36a;
+  --d2-legendary: #522f65;
+}
+
+.gh-shell h1,
+.gh-shell h2,
+.gh-shell h3 {
+  font-family: Rajdhani, 'Source Sans 3', sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--d2-ink);
+}
+
+.gh-card,
+.gh-week-panel,
+.gh-action-card,
+.gh-empty,
+.d2-run-card {
+  position: relative;
+  background-color: var(--d2-panel);
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 28%),
+    repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(255, 255, 255, 0.015) 4px);
+  border: 1px solid var(--d2-line);
+  border-radius: 12px;
+  color: var(--d2-ink);
+}
+
+.gh-card::before,
+.gh-week-panel::before,
+.gh-action-card::before,
+.d2-run-card.is-open::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--d2-gold), var(--d2-gold)) left top / 12px 1px no-repeat,
+    linear-gradient(var(--d2-gold), var(--d2-gold)) left top / 1px 12px no-repeat,
+    linear-gradient(var(--d2-gold), var(--d2-gold)) right top / 12px 1px no-repeat,
+    linear-gradient(var(--d2-gold), var(--d2-gold)) right top / 1px 12px no-repeat,
+    linear-gradient(var(--d2-gold), var(--d2-gold)) left bottom / 12px 1px no-repeat,
+    linear-gradient(var(--d2-gold), var(--d2-gold)) left bottom / 1px 12px no-repeat,
+    linear-gradient(var(--d2-gold), var(--d2-gold)) right bottom / 12px 1px no-repeat,
+    linear-gradient(var(--d2-gold), var(--d2-gold)) right bottom / 1px 12px no-repeat;
+}
+
+.gh-btn {
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-family: Rajdhani, sans-serif;
+  font-weight: 700;
+}
+
+.gh-btn-primary {
+  background: var(--d2-arc);
+  color: #071018;
+  border-color: var(--d2-arc);
+}
+
+.gh-btn-ghost,
+.gh-text-btn {
+  border-color: rgba(115, 210, 255, 0.45);
+  color: var(--d2-arc);
+}
+
+.gh-vote-pill {
+  border-radius: 999px;
+  border: 1px solid rgba(232, 214, 168, 0.35);
+  background: rgba(8, 10, 14, 0.55);
+  color: var(--d2-ink);
+}
+
+.gh-vote-pill[aria-pressed='true'] {
+  background: var(--d2-legendary);
+  border-color: #c9a2e8;
+  color: #f7f2ff;
+}
+
+.d2-run-card {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  list-style: none;
+  gap: 8px;
+}
+.d2-run-card > .gh-text-btn { align-self: flex-start; }
+.d2-run-body { display: grid; grid-template-columns: 1fr; gap: 8px; width: 100%; }
+.d2-run-body > .gh-list { display: grid; gap: 8px; width: 100%; }
+.d2-run-art {
+  min-height: 112px;
+  display: flex;
+  align-items: flex-end;
+  padding: 12px;
+  border-radius: 10px;
+  background-color: #1a1408;
+  background-image:
+    linear-gradient(180deg, rgba(6, 8, 12, 0.2), rgba(6, 8, 12, 0.88)),
+    repeating-linear-gradient(135deg, rgba(245, 220, 86, 0.08) 0 8px, transparent 8px 16px);
+  background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(245, 220, 86, 0.35);
+}
+.d2-run-art strong {
+  position: relative;
+  z-index: 1;
+  color: #fff8e8;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+  font-size: 1.15rem;
+}
+.d2-run-art.has-art { background-color: #0c1016; }

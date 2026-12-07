@@ -88,6 +88,12 @@ export function activityIconUrlForName(name: string): string | undefined {
   return path ? `https://www.bungie.net${path}` : undefined
 }
 
+/** Official Bungie art for a run card. Manifest URL wins; the catalog is the fallback. */
+export function activityArtUrl(name: string, manifestUrl?: string): string | undefined {
+  if (manifestUrl && /^https:\/\/www\.bungie\.net\//.test(manifestUrl)) return manifestUrl
+  return activityIconUrlForName(name)
+}
+
 /** Resolve an icon for Pantheon weekly labels or encounter names. */
 export function pantheonActivityIconUrl(label?: string | null): string | undefined {
   if (!label?.trim()) return activityIconUrlForName('pantheon')

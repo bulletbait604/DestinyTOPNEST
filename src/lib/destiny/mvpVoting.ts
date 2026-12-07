@@ -201,6 +201,7 @@ export function buildActivityRunsForVote(
       return {
         runId: run.id,
         activityName: run.activityName,
+        activityId: run.activityId,
         type: run.type,
         completedAt: run.completedAt,
         durationSeconds: run.durationSeconds,
