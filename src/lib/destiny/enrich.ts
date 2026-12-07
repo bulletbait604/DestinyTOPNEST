@@ -530,7 +530,7 @@ export async function enrichActivityRunsForVote(runs: ActivityRunForVote[]): Pro
   return Promise.all(
     runs.map(async (run) => ({
       ...run,
-      activityRef: await resolveActivityRef(run.activityName),
+      activityRef: await resolveActivityRef(run.activityName, run.activityId),
     }))
   )
 }

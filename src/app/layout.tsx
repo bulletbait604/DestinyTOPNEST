@@ -4,6 +4,7 @@ import './globals.css'
 import './theme-nest.css'
 import './director.css'
 import './ios.css'
+import './director-panels.css'
 
 export const metadata: Metadata = {
   title: BRAND_FULL,

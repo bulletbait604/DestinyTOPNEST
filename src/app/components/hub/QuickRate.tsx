@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import type { GuardianDirectoryCard } from '@/lib/destiny/guardianDirectory'
+import { activityArtUrl } from '@/lib/destiny/activityIconPaths'
 import { RATE_TAGS, RATE_TAG_LABELS, type QuickRateTarget, type RateTag } from '@/lib/destiny/quickRate'
 import {
   consumePendingVote,
@@ -283,8 +284,38 @@ export function QuickRateForm({
 type CrownRun = {
   id: string
   label: string
+  activityName?: string
+  artUrl?: string
   teammates: { membershipId: string; displayName: string }[]
   selectedMembershipId?: string
+}
+
+function RunArtBanner({ name, artUrl }: { name: string; artUrl?: string }) {
+  const [shown, setShown] = useState<string | undefined>()
+  useEffect(() => {
+    if (!artUrl) {
+      setShown(undefined)
+      return
+    }
+    let cancelled = false
+    const image = new Image()
+    image.decoding = 'async'
+    image.onload = () => {
+      if (!cancelled) setShown(artUrl)
+    }
+    image.src = artUrl
+    return () => {
+      cancelled = true
+    }
+  }, [artUrl])
+  return (
+    <div
+      className={shown ? 'd2-run-art has-art' : 'd2-run-art'}
+      style={shown ? { backgroundImage: `linear-gradient(180deg, rgba(6,8,12,0.15), rgba(6,8,12,0.88)), url(${shown})` } : undefined}
+    >
+      <strong>{name}</strong>
+    </div>
+  )
 }
 
 export function RunCrownList({
@@ -320,6 +351,8 @@ export function RunCrownList({
         const mapped = (json.activities ?? []).map((activity) => ({
           id: activity.runId,
           label: `${activity.activityName} · ${new Date(activity.completedAt).toLocaleDateString()}`,
+          activityName: activity.activityName,
+          artUrl: activityArtUrl(activity.activityName, activity.activityRef?.iconUrl),
           selectedMembershipId: activity.selectedMembershipId,
           teammates: activity.guardians
             .filter((guardian) => guardian.canVoteFor)
@@ -382,12 +415,14 @@ export function RunCrownList({
           const expanded = open === run.id
           const chosen = picked[run.id]
           return (
-            <li key={run.id}>
+            <li key={run.id} className={expanded ? 'd2-run-card is-open' : 'd2-run-card'}>
               <button type="button" className="gh-text-btn" onClick={() => setOpen(expanded ? null : run.id)}>
                 {run.label}
                 {chosen ? ' · MVP picked' : ''}
               </button>
               {expanded ? (
+                <div className="d2-run-body">
+                  <RunArtBanner name={run.activityName || run.label} artUrl={run.artUrl} />
                 <ul className="gh-list">
                   {run.teammates.length ? (
                     run.teammates.map((teammate) => {
@@ -411,6 +446,7 @@ export function RunCrownList({
                     <li className="gh-muted">No other guardians on this clear.</li>
                   )}
                 </ul>
+                </div>
               ) : null}
             </li>
           )
@@ -433,6 +469,8 @@ function mergeCrownRuns(base: CrownRun[], extra: CrownRun[]): CrownRun[] {
             ...row,
             teammates: row.teammates.length ? row.teammates : prev.teammates,
             label: row.label || prev.label,
+            activityName: row.activityName || prev.activityName,
+            artUrl: row.artUrl || prev.artUrl,
           }
         : row
     )
