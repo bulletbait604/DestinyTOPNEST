@@ -94,7 +94,7 @@ describe('quick guardian rating', () => {
       targetSiteUserId: 'ada',
       tags: ['chill'],
       now: '2026-10-23T00:00:00.000Z',
-      runs: [],
+      runs: [run('run-1', '2026-10-21T00:00:00.000Z')],
       users: [ada],
     })
     expect(built.ok).toBe(true)
@@ -103,6 +103,49 @@ describe('quick guardian rating', () => {
     expect(built.draft.mvpVote).toBeUndefined()
     expect(built.draft.kudosVote).toBeUndefined()
     expect(built.draft.mvpStatus).toBe('skipped')
+  })
+
+  it('saves a public rank tag only when the voter and target share a verified run', () => {
+    const shared = run('run-1', '2026-10-21T00:00:00.000Z')
+    const flagged = run('run-flagged', '2026-10-22T00:00:00.000Z', 'flagged')
+    const pending = run('run-pending', '2026-10-22T00:00:00.000Z', 'pending')
+    for (const tag of ['useless', 'new_light', 'chill'] as const) {
+      const missing = buildQuickRateWrite({
+        voterId: 'voter',
+        voterMembershipId: '111',
+        targetMembershipId: '222',
+        targetDisplayName: 'Ada',
+        tags: [tag],
+        now: '2026-10-23T00:00:00.000Z',
+        runs: [],
+      })
+      expect(missing.ok).toBe(false)
+      if (missing.ok) return
+      expect(missing.error).toMatch(/verified run/i)
+    }
+    const notVerified = buildQuickRateWrite({
+      voterId: 'voter',
+      voterMembershipId: '111',
+      targetMembershipId: '222',
+      targetDisplayName: 'Ada',
+      tags: ['useless'],
+      now: '2026-10-23T00:00:00.000Z',
+      runs: [flagged, pending],
+    })
+    expect(notVerified.ok).toBe(false)
+    const saved = buildQuickRateWrite({
+      voterId: 'voter',
+      voterMembershipId: '111',
+      targetMembershipId: '222',
+      targetDisplayName: 'Ada',
+      tags: ['new_light', 'useless'],
+      now: '2026-10-23T00:00:00.000Z',
+      runs: [shared],
+      users: [ada],
+    })
+    expect(saved.ok).toBe(true)
+    if (!saved.ok) return
+    expect(saved.draft.rating.tags).toEqual(['new_light', 'useless'])
   })
 
   it('saves a sherpa rank without writing an MVP crown or kudos', () => {

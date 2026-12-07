@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { defaultBungieReturnPath, stripUrlParams } from '@/lib/routing/tabUrl'
 import { bungieOAuthErrorMessage } from '@/lib/destiny/bungieOAuthMessages'
+import { postRunSync } from '@/lib/destiny/runSyncClient'
 import {
   dispatchSyncSuccess,
   readLastSyncedAt,
@@ -41,6 +42,7 @@ export interface SyncRunsResult {
   flagged?: number
   builds?: number
   newRuns?: SyncedRunSummary[]
+  hasMore?: boolean
   error?: string
 }
 
@@ -53,7 +55,7 @@ export interface BungieLinkValue {
   connect: () => void
   disconnect: () => Promise<void>
   disconnecting: boolean
-  syncRuns: (opts?: { silent?: boolean }) => Promise<SyncRunsResult>
+  syncRuns: (opts?: { silent?: boolean; background?: boolean }) => Promise<SyncRunsResult>
   syncing: boolean
   lastSyncedAt: number | null
   isRecentlySynced: boolean
@@ -152,24 +154,12 @@ function useBungieLinkState(): BungieLinkValue {
     }
   }, [load])
 
-  const syncRuns = useCallback(async (opts?: { silent?: boolean }): Promise<SyncRunsResult> => {
-    setSyncing(true)
+  const syncRuns = useCallback(async (opts?: { silent?: boolean; background?: boolean }): Promise<SyncRunsResult> => {
+    if (!opts?.background) setSyncing(true)
     try {
-      const res = await fetch('/api/destiny/runs/sync', {
-        method: 'POST',
-        credentials: 'include',
-      })
-      const json = (await res.json().catch(() => ({}))) as {
-        synced?: number
-        imported?: number
-        flagged?: number
-        builds?: number
-        newRuns?: SyncedRunSummary[]
-        error?: string
-        message?: string
-      }
-      if (!res.ok) {
-        const text = json.error || json.message || 'Sync failed'
+      const json = await postRunSync({ includePrevious: false, pages: 5 })
+      if (!json.ok) {
+        const text = json.error || 'Sync failed'
         if (!opts?.silent) setLinkMessage(text)
         return { error: text }
       }
@@ -181,11 +171,13 @@ function useBungieLinkState(): BungieLinkValue {
         builds: json.builds ?? 0,
         newRuns: json.newRuns ?? [],
       }
-      dispatchSyncSuccess(detail)
-      setLastSyncedAt(readLastSyncedAt())
+      if (!json.hasMore) {
+        dispatchSyncSuccess(detail)
+        setLastSyncedAt(readLastSyncedAt())
+      }
 
       if (!opts?.silent) {
-        const text = `Synced ${detail.synced} run(s)${detail.builds ? ` · ${detail.builds} build(s)` : ''}${detail.imported ? ` · ${detail.imported} new` : ''}${detail.flagged ? ` · ${detail.flagged} flagged for review` : ''}.`
+        const text = json.message || `Synced ${detail.synced} run(s)${detail.builds ? ` · ${detail.builds} build(s)` : ''}${detail.imported ? ` · ${detail.imported} new` : ''}${detail.flagged ? ` · ${detail.flagged} flagged for review` : ''}.`
         setLinkMessage(text)
       }
 
@@ -195,9 +187,10 @@ function useBungieLinkState(): BungieLinkValue {
         flagged: detail.flagged,
         builds: detail.builds,
         newRuns: detail.newRuns,
+        hasMore: json.hasMore,
       }
     } finally {
-      setSyncing(false)
+      if (!opts?.background) setSyncing(false)
     }
   }, [])
 

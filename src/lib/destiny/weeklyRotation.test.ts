@@ -13,6 +13,7 @@ import {
   getCurrentWeekResetStart,
   getWeeklyResetState,
   raidPairForWeekIndex,
+  weeklyResetTimeLabel,
 } from '@/lib/destiny/weeklyRotation'
 
 const OCT_6 = new Date('2026-10-06T17:00:00.000Z')
@@ -110,6 +111,18 @@ const ROTATOR_WEEKS: Array<{
     dungeons: ['Grasp of Avarice', 'Sundered Doctrine'],
   },
 ]
+
+describe('weekly reset clock', () => {
+  it('says 9 AM PST in winter and 10 AM PDT in summer', () => {
+    expect(weeklyResetTimeLabel(new Date('2026-12-08T17:00:00.000Z'))).toBe('Every Tuesday · 9:00 AM PST')
+    expect(weeklyResetTimeLabel(new Date('2026-07-07T17:00:00.000Z'))).toBe('Every Tuesday · 10:00 AM PDT')
+    expect(weeklyResetTimeLabel(new Date('2026-12-08T17:00:00.000Z'), 'America/New_York')).toBe(
+      'Every Tuesday · 12:00 PM EST'
+    )
+    expect(getWeeklyResetState(new Date('2026-12-07T18:00:00.000Z')).resetTimeLabel).toContain('9:00 AM PST')
+    expect(getWeeklyResetState(new Date('2026-07-08T18:00:00.000Z')).resetTimeLabel).toContain('10:00 AM PDT')
+  })
+})
 
 describe('featured rotation schedule', () => {
   it('pins the week of 13 Oct 2026 to Vow, Last Wish, Prophecy, and Vesper\'s Host', () => {

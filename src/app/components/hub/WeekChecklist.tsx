@@ -12,15 +12,34 @@ import {
   type WeekChecklistActivity,
   type WeekPayload,
 } from '@/lib/destiny/weekChecklist'
+import { weeklyResetTimeLabel } from '@/lib/destiny/weeklyRotation'
 
 export interface WeekViewModel {
   weekLabel: string
   resetsInLabel: string
+  resetAt?: string
   sourceLabel: string
   note: string
   activities: WeekChecklistActivity[]
   personal: PersonalWeekStatus | { status: 'loading'; message: string }
   error?: string
+}
+
+function WeeklyResetClock({ resetAt }: { resetAt?: string }) {
+  const [label, setLabel] = useState(() => {
+    if (!resetAt) return ''
+    const date = new Date(resetAt)
+    return Number.isNaN(date.getTime()) ? '' : weeklyResetTimeLabel(date)
+  })
+  useEffect(() => {
+    if (!resetAt) return
+    const date = new Date(resetAt)
+    if (Number.isNaN(date.getTime())) return
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    setLabel(weeklyResetTimeLabel(date, zone || 'America/Los_Angeles'))
+  }, [resetAt])
+  if (!label) return null
+  return <p className="gh-week-when">{label}</p>
 }
 
 function formatWhen(iso?: string): string | undefined {
@@ -47,6 +66,7 @@ function viewFromPayload(payload: WeekPayload): WeekViewModel {
   return {
     weekLabel: payload.weekLabel,
     resetsInLabel: payload.resetsInLabel,
+    resetAt: payload.resetAt,
     sourceLabel: payload.sourceLabel,
     note: payload.note,
     activities: payload.activities,
@@ -86,6 +106,7 @@ export function WeekChecklistView({
             {model.resetsInLabel ? ` · resets in ${model.resetsInLabel}` : ''}
           </p>
         ) : null}
+        <WeeklyResetClock resetAt={model.resetAt} />
       </div>
       <p className="gh-week-note">{model.note}</p>
       {model.error ? (

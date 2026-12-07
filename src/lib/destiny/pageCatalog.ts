@@ -4,6 +4,20 @@ export type BuildsSection = 'shared' | 'mine' | 'compare'
 export type CommunitySection = 'players' | 'teachers' | 'clans'
 export type ProfileSection = 'guardian' | 'passport' | 'prizes'
 
+/** Visible header and phone bar. Vote sits immediately before Boards. */
+export const HUB_BAR: {
+  href: string
+  label: string
+  short: string
+  icon: 'home' | 'play' | 'people' | 'boards' | 'ask'
+}[] = [
+  { href: '/', label: 'Home', short: 'Home', icon: 'home' },
+  { href: '/score', label: 'Score', short: 'Score', icon: 'play' },
+  { href: '/rate', label: 'Vote', short: 'Vote', icon: 'people' },
+  { href: '/boards', label: 'Boards', short: 'Boards', icon: 'boards' },
+  { href: '/ask', label: 'Ask', short: 'Ask', icon: 'ask' },
+]
+
 export const MAIN_NAV: {
   href: string
   label: string

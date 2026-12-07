@@ -8,6 +8,20 @@ async function ratings() {
   return client.db(getMongoDbName()).collection(DESTINY_COLLECTIONS.guardianRatings)
 }
 
+export async function listQuickRatingsForTargets(membershipIds: string[]): Promise<GuardianQuickRating[]> {
+  const ids = Array.from(new Set(membershipIds.map((id) => id.trim()).filter((id) => isBungieMembershipId(id)))).slice(0, 40)
+  if (!process.env.MONGODB_URI?.trim() || !ids.length) return []
+  try {
+    const rows = await (await ratings())
+      .find({ targetMembershipId: { $in: ids } })
+      .limit(4000)
+      .toArray()
+    return rows as unknown as GuardianQuickRating[]
+  } catch {
+    return []
+  }
+}
+
 export async function listQuickRatings(membershipId: string): Promise<GuardianQuickRating[]> {
   if (!process.env.MONGODB_URI?.trim() || !isBungieMembershipId(membershipId)) return []
   try {

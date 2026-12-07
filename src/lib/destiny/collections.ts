@@ -37,4 +37,5 @@ export const DESTINY_COLLECTIONS = {
   askCache: 'destiny_ask_cache',
   askFeedback: 'destiny_ask_feedback',
   guardianRatings: 'destiny_guardian_ratings',
+  rateLimits: 'destiny_rate_limits',
 } as const

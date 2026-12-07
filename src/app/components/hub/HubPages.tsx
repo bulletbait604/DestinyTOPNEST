@@ -11,6 +11,7 @@ import { PageHeader, SeasonBanner } from '@/app/components/hub/PageHeader'
 import { formatEventWhen, openHubTab, usePublicHub } from '@/app/components/hub/hubTypes'
 import { BOARD_BANNER_URL, elementBannerUrl } from '@/lib/destiny/featuredBuilds'
 import WeekChecklist from '@/app/components/hub/WeekChecklist'
+import { postRunSync } from '@/lib/destiny/runSyncClient'
 
 function EmptyNote({
   title,
@@ -211,6 +212,7 @@ export function ScoreRuns({ signedIn, onLogin }: { signedIn: boolean; onLogin: (
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<LookupRow[]>([])
   const [foundName, setFoundName] = useState('')
+  const [syncNote, setSyncNote] = useState<string | null>(null)
 
   useEffect(() => {
     if (!signedIn) return
@@ -282,22 +284,32 @@ export function ScoreRuns({ signedIn, onLogin }: { signedIn: boolean; onLogin: (
   useEffect(() => {
     if (!signedIn || autoSynced.current) return
     autoSynced.current = true
+    const controller = new AbortController()
     let cancelled = false
-    void fetch('/api/destiny/runs/sync', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ includePrevious: false, pages: 5 }),
-    })
-      .then(async (response) => {
-        const json = (await response.json().catch(() => ({}))) as { error?: string }
+    const run = async () => {
+      setSyncNote('Syncing recent runs…')
+      let imported = 0
+      for (let batch = 0; batch < 8 && !cancelled; batch += 1) {
+        const json = await postRunSync({ includePrevious: false, pages: 5 }, controller.signal)
         if (cancelled) return
-        if (response.ok) setRefreshKey((value) => value + 1)
-        else setStatus(json.error || 'Could not load the last pages of runs.')
-      })
-      .catch(() => undefined)
+        if (!json.ok) {
+          setSyncNote(json.error || 'Sync paused. You can keep using this page.')
+          return
+        }
+        imported += json.imported ?? 0
+        if ((json.imported ?? 0) > 0) setRefreshKey((value) => value + 1)
+        if (!json.hasMore) {
+          setSyncNote(imported > 0 ? 'Recent runs are up to date.' : null)
+          return
+        }
+        setSyncNote('Catching up on more runs in the background.')
+      }
+      if (!cancelled) setSyncNote('Recent runs are still catching up. This page stays usable.')
+    }
+    void run()
     return () => {
       cancelled = true
+      controller.abort()
     }
   }, [signedIn])
 
@@ -305,17 +317,15 @@ export function ScoreRuns({ signedIn, onLogin }: { signedIn: boolean; onLogin: (
     setBusy(true)
     setStatus(null)
     try {
-      const response = await fetch('/api/destiny/runs/sync', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ includePrevious, pages: includePrevious ? 8 : 5 }),
+      const json = await postRunSync({
+        includePrevious,
+        pages: includePrevious ? 8 : 5,
+        restart: true,
       })
-      const json = (await response.json().catch(() => ({}))) as { message?: string; error?: string }
-      setStatus(json.message || json.error || (response.ok ? 'Runs synced.' : 'Sync did not finish.'))
-      if (response.ok) setRefreshKey((value) => value + 1)
+      setStatus(json.message || json.error || (json.ok ? 'Runs synced.' : 'Sync did not finish.'))
+      if (json.ok) setRefreshKey((value) => value + 1)
     } catch {
-      setStatus('Sync did not finish. Try again in a moment.')
+      setStatus('Sync did not finish. You can keep using this page.')
     } finally {
       setBusy(false)
     }
@@ -508,6 +518,11 @@ export function ScoreRuns({ signedIn, onLogin }: { signedIn: boolean; onLogin: (
             runs={runs.map((run) => ({ id: run.id, label: run.line, teammates: run.teammates }))}
           />
         </section>
+      ) : null}
+      {syncNote ? (
+        <p className="gh-muted" role="status">
+          {syncNote}
+        </p>
       ) : null}
       {status ? (
         <p className="gh-confirm" role="status">

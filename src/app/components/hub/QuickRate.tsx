@@ -3,6 +3,12 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import type { GuardianDirectoryCard } from '@/lib/destiny/guardianDirectory'
 import { RATE_TAGS, RATE_TAG_LABELS, type QuickRateTarget, type RateTag } from '@/lib/destiny/quickRate'
+import {
+  consumePendingVote,
+  pendingVoteReturnPath,
+  rememberPendingVote,
+  type PendingVote,
+} from '@/lib/destiny/pendingVote'
 import type { ActivityRunForVote } from '@/lib/destiny/types'
 import { startBungieLogin } from '@/lib/bungie/startBungieLogin'
 
@@ -27,8 +33,50 @@ export function rateReturnPath(target: QuickRateTarget): string {
   return qs ? `/rate?${qs}` : '/rate'
 }
 
-function signInToVote(target: QuickRateTarget) {
-  startBungieLogin(rateReturnPath(target))
+function signInToVote(vote: PendingVote) {
+  rememberPendingVote(vote)
+  startBungieLogin(pendingVoteReturnPath(vote))
+}
+
+type RankSummary = { counts: TagCounts; mine: RateTag[] }
+
+async function replayPendingVote(vote: PendingVote): Promise<string> {
+  if (vote.kind === 'mvp') {
+    const response = await fetch('/api/destiny/mvp', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId: vote.runId, membershipId: vote.membershipId, category: 'mvp', action: 'set' }),
+    })
+    const json = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
+    if (!response.ok) return json.error || 'Could not save that MVP after sign-in.'
+    return json.message || `${vote.displayName} is your MVP for this run.`
+  }
+  const current = await fetch(`/api/destiny/rate?membershipId=${encodeURIComponent(vote.membershipId)}`, {
+    credentials: 'include',
+  })
+  const existing = (await current.json().catch(() => ({}))) as { mine?: { tags?: RateTag[] } }
+  const mine = existing.mine?.tags ?? []
+  if (mine.includes(vote.tag) === vote.enable) {
+    return vote.enable ? `${RATE_TAG_LABELS[vote.tag]} is already saved.` : `${RATE_TAG_LABELS[vote.tag]} is already off.`
+  }
+  const response = await fetch('/api/destiny/rate', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      membershipId: vote.membershipId,
+      displayName: vote.displayName,
+      tags: [vote.tag],
+      toggle: true,
+      runId: vote.runId,
+    }),
+  })
+  const json = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) return json.error || 'Could not save that rank after sign-in.'
+  return vote.enable
+    ? `Saved ${RATE_TAG_LABELS[vote.tag]} on ${vote.displayName}.`
+    : `Removed ${RATE_TAG_LABELS[vote.tag]} from ${vote.displayName}.`
 }
 
 function loadVoteCounts(membershipId: string): Promise<VoteCounts | null> {
@@ -98,14 +146,21 @@ export function GuardianRankPills({
   runId,
   signedIn,
   onSubmitted,
-}: QuickRateTarget & { signedIn?: boolean; onSubmitted?: () => void }) {
-  const [counts, setCounts] = useState<TagCounts>({})
-  const [mine, setMine] = useState<RateTag[]>([])
+  batchMode = false,
+  summary,
+}: QuickRateTarget & { signedIn?: boolean; onSubmitted?: () => void; batchMode?: boolean; summary?: RankSummary }) {
+  const [counts, setCounts] = useState<TagCounts>(summary?.counts ?? {})
+  const [mine, setMine] = useState<RateTag[]>(summary?.mine ?? [])
   const [saving, setSaving] = useState<RateTag | null>(null)
   const [error, setError] = useState<string | null>(null)
   const target = { membershipId, displayName, runId }
 
   useEffect(() => {
+    if (batchMode) {
+      if (summary?.counts) setCounts(summary.counts)
+      if (summary?.mine) setMine(summary.mine)
+      return
+    }
     if (!membershipId) return
     let cancelled = false
     void fetch(`/api/destiny/rate?membershipId=${encodeURIComponent(membershipId)}`, { credentials: 'include' })
@@ -119,7 +174,7 @@ export function GuardianRankPills({
     return () => {
       cancelled = true
     }
-  }, [membershipId])
+  }, [batchMode, membershipId, summary])
 
   const toggle = async (tag: RateTag) => {
     if (!membershipId) {
@@ -127,7 +182,16 @@ export function GuardianRankPills({
       return
     }
     if (signedIn === false) {
-      signInToVote(target)
+      if (membershipId) {
+        signInToVote({
+          kind: 'tag',
+          membershipId,
+          displayName,
+          runId,
+          tag,
+          enable: !mine.includes(tag),
+        })
+      }
       return
     }
     setSaving(tag)
@@ -136,7 +200,16 @@ export function GuardianRankPills({
       if (signedIn !== true) {
         const session = await fetch('/api/auth/session', { credentials: 'include' })
         if (!session.ok) {
-          signInToVote(target)
+          if (membershipId) {
+            signInToVote({
+              kind: 'tag',
+              membershipId,
+              displayName,
+              runId,
+              tag,
+              enable: !mine.includes(tag),
+            })
+          }
           return
         }
       }
@@ -270,7 +343,7 @@ export function RunCrownList({
 
   const pick = async (runId: string, teammate: { membershipId: string; displayName: string }) => {
     if (!signedIn) {
-      signInToVote({ membershipId: teammate.membershipId, displayName: teammate.displayName, runId })
+      signInToVote({ kind: 'mvp', runId, membershipId: teammate.membershipId, displayName: teammate.displayName })
       return
     }
     const key = `${runId}:${teammate.membershipId}`
@@ -399,6 +472,8 @@ export function RatePage() {
   const [leaders, setLeaders] = useState<VoteRow[]>([])
   const [signedIn, setSignedIn] = useState(false)
   const [runId, setRunId] = useState<string | undefined>()
+  const [summaries, setSummaries] = useState<Record<string, RankSummary>>({})
+  const [replayNote, setReplayNote] = useState<string | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -413,6 +488,15 @@ export function RatePage() {
       .then((response) => setSignedIn(response.ok))
       .catch(() => setSignedIn(false))
   }, [])
+
+  useEffect(() => {
+    if (!signedIn) return
+    const pending = consumePendingVote(window.location.search)
+    if (!pending) return
+    if (pending.kind === 'mvp' && pending.runId) setRunId(pending.runId)
+    window.history.replaceState(null, '', '/rate')
+    void replayPendingVote(pending).then((message) => setReplayNote(message))
+  }, [signedIn])
 
   useEffect(() => {
     let cancelled = false
@@ -482,6 +566,43 @@ export function RatePage() {
     ])
   }, [guardians, leaders, query, runId, teammates])
 
+  const rowKey = rows.map((row) => row.membershipId).join(',')
+
+  useEffect(() => {
+    const ids = rowKey.split(',').filter(Boolean)
+    if (!ids.length) {
+      setSummaries({})
+      return
+    }
+    let cancelled = false
+    const chunks: string[][] = []
+    for (let index = 0; index < ids.length; index += 40) chunks.push(ids.slice(index, index + 40))
+    void Promise.all(
+      chunks.map((chunk) =>
+        fetch(`/api/destiny/rate?membershipIds=${encodeURIComponent(chunk.join(','))}`, { credentials: 'include' })
+          .then(async (response) => (response.ok ? response.json() : { ratings: {} }))
+          .then((json: { ratings?: Record<string, { counts?: TagCounts; mine?: { tags?: RateTag[] } | null }> }) => json.ratings ?? {})
+          .catch(() => ({} as Record<string, { counts?: TagCounts; mine?: { tags?: RateTag[] } | null }>))
+      )
+    )
+      .then((groups) => {
+        if (cancelled) return
+        const next: Record<string, RankSummary> = {}
+        for (const ratings of groups) {
+          for (const [id, rating] of Object.entries(ratings)) {
+            next[id] = { counts: rating.counts ?? {}, mine: rating.mine?.tags ?? [] }
+          }
+        }
+        setSummaries(next)
+      })
+      .catch(() => {
+        if (!cancelled) setSummaries({})
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [rowKey])
+
   const search = (event: FormEvent) => {
     event.preventDefault()
     setQuery(draft.trim())
@@ -499,6 +620,7 @@ export function RatePage() {
       <section className="gh-card" aria-labelledby="crown-mvp">
         <h2 id="crown-mvp">Crown Run MVP (1 per run)</h2>
         <p className="gh-muted">One teammate gets the crown. Picking someone else replaces your MVP for that run.</p>
+        {replayNote ? <p className="gh-confirm">{replayNote}</p> : null}
         <RunCrownList signedIn={signedIn} focusRunId={runId} />
       </section>
       <section className="gh-card" aria-labelledby="rank-guardian">
@@ -532,6 +654,8 @@ export function RatePage() {
                   membershipType={row.membershipType}
                   runId={row.runId}
                   signedIn={signedIn}
+                  batchMode
+                  summary={summaries[row.membershipId]}
                 />
               </li>
             ))}

@@ -1,5 +1,6 @@
 ﻿/**
- * Destiny 2 weekly reset schedule (Tuesday 10:00 AM Pacific / 17:00 UTC).
+ * Destiny 2 weekly reset schedule (Tuesday 17:00 UTC).
+ * That is 9:00 AM PST in winter and 10:00 AM PDT in summer.
  *
  * What the site shows, in order:
  * 1. This week's Destiny2/Milestones result (memory or Mongo, filled by the weekly cron).
@@ -16,7 +17,7 @@
 import type { Difficulty } from '@/lib/destiny/types'
 import { getLiveFeaturedWeek } from '@/lib/destiny/weeklyRotationLive'
 
-export const WEEKLY_RESET_HOUR_UTC = 17 // 10:00 AM PDT
+export const WEEKLY_RESET_HOUR_UTC = 17 // 9:00 AM PST / 10:00 AM PDT
 export const WEEKLY_RESET_DAY = 2 // Tuesday
 
 /** First row of the 9-week raid cycle (Deep Stone Crypt + Crota's End). */
@@ -138,6 +139,17 @@ function formatCountdown(ms: number): string {
   return `${minutes}m`
 }
 
+/** Pacific clock in winter, daylight clock in summer, or the viewer's own zone. */
+export function weeklyResetTimeLabel(resetAt: Date, timeZone = 'America/Los_Angeles'): string {
+  const formatted = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+    timeZone,
+  }).format(resetAt)
+  return `Every Tuesday · ${formatted}`
+}
+
 /** Most recent Tuesday 17:00 UTC at or before `now`. */
 export function getCurrentWeekResetStart(now = new Date()): Date {
   const d = new Date(now)
@@ -195,7 +207,7 @@ export function getWeeklyResetState(now = new Date()): WeeklyResetState {
     featuredDungeons: dungeons.map((name) => ({ name, difficulty: 'normal' as Difficulty })),
     pantheon: live?.pantheon ?? entry.pantheon,
     nightfall: live?.nightfall,
-    resetTimeLabel: 'Every Tuesday · 10:00 AM Pacific (17:00 UTC)',
+    resetTimeLabel: weeklyResetTimeLabel(weekStartDate),
     rotationSource,
   }
 }

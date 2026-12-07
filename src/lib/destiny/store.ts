@@ -244,6 +244,46 @@ export async function getRunsForParticipant(
   }
 }
 
+/** Newest verified run that includes both the voter and the target. */
+export async function findSharedVerifiedRun(
+  voterId: string,
+  voterMembershipId: string | undefined,
+  targetMembershipId: string
+): Promise<RunRecord | null> {
+  const target = targetMembershipId.trim()
+  const voter = voterId.trim().toLowerCase()
+  if (!target || !voter) return null
+  const voterOnRun: Record<string, unknown>[] = [{ ownerUserId: voter }]
+  const membershipId = voterMembershipId?.trim()
+  if (membershipId) voterOnRun.push({ 'teamMembers.membershipId': membershipId })
+  await ensureDestinyIndexes()
+  const database = await db()
+  const doc = await database.collection(DESTINY_COLLECTIONS.runRecords).findOne(
+    {
+      verificationStatus: 'verified',
+      $and: [{ 'teamMembers.membershipId': target }, { $or: voterOnRun }],
+    },
+    { sort: { completedAt: -1 } }
+  )
+  return doc ? normalizeRunRecord(doc as unknown as RunRecord) : null
+}
+
+export async function findExistingPgcrIds(pgcrIds: string[]): Promise<Set<string>> {
+  const ids = Array.from(new Set(pgcrIds.filter(Boolean))).slice(0, 500)
+  if (!ids.length) return new Set()
+  try {
+    const database = await db()
+    const rows = await database
+      .collection(DESTINY_COLLECTIONS.runRecords)
+      .find({ pgcrId: { $in: ids } })
+      .project({ pgcrId: 1 })
+      .toArray()
+    return new Set(rows.map((row) => String(row.pgcrId ?? '')).filter(Boolean))
+  } catch {
+    return new Set()
+  }
+}
+
 /**
  * Verified runs that include any of the given Destiny membership ids.
  * Used to tell whether a teammate already has a full clear of an activity.

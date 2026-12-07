@@ -225,6 +225,9 @@ export function buildQuickRateWrite(input: {
 
   const displayName = input.targetDisplayName.trim() || targetMembershipId
   const run = pickSharedRun(input.runs, voterId, voterMembershipId, targetMembershipId, input.preferredRunId)
+  if (!run) {
+    return { ok: false, error: 'Rank tags count only after you share a verified run with this Guardian.' }
+  }
   const usersByMembership = usersByMembershipMap(input.users ?? [])
   const mvpStatus: QuickRateDraft['mvpStatus'] = 'skipped'
   const mvpVote: MvpVote | undefined = undefined
