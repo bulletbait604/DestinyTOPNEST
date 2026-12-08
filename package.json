@@ -15,6 +15,7 @@
     "catalog:gear": "node scripts/sync-armor-mod-catalog.mjs",
     "catalog:all": "node scripts/build-activity-icon-paths.mjs && node scripts/build-item-catalog.mjs && node scripts/sync-armor-mod-catalog.mjs",
     "catalog:audit-loot": "node scripts/audit-activity-loot-icons.mjs",
+    "catalog:loot": "node scripts/build-activity-loot-tables.mjs",
     "manifest:download": "node scripts/download-manifest-sqlite.mjs",
     "migrate:from-sdhq": "node scripts/migrate-from-sdhq.mjs",
     "poster:export": "node scripts/export-poster.mjs",

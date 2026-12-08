@@ -1322,10 +1322,46 @@ h1, h2, h3, h4,
   outline: 2px solid #73d2ff;
   outline-offset: 3px;
 }
+.gh-week-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.gh-week-loot {
+  min-height: 44px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(115, 210, 255, 0.55);
+  background: rgba(8, 12, 18, 0.55);
+  color: var(--d2-arc, #73d2ff);
+  font-family: Rajdhani, 'Source Sans 3', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.gh-week-loot:focus-visible {
+  outline: 2px solid #73d2ff;
+  outline-offset: 3px;
+}
+.gh-nightfall-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 @media (max-width: 420px) {
   .gh-week-row { grid-template-columns: 56px minmax(0, 1fr); }
   .gh-week-art { width: 56px; }
-  .gh-week-status { grid-column: 2; text-align: left; }
+  .gh-week-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
 }
 @media (min-width: 900px) {
   .gh-week-list { grid-template-columns: 1fr 1fr; }

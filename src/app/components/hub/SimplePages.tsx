@@ -10,6 +10,7 @@ import QuestLookup from '@/app/components/hub/QuestLookup'
 import { BoardState, ContractList, HubClans, HubSherpas } from '@/app/components/hub/HubPages'
 import { usePublicHub } from '@/app/components/hub/hubTypes'
 import { PageHeader } from '@/app/components/hub/PageHeader'
+import { ActivityLootButton } from '@/app/components/hub/ActivityLootDialog'
 import { SignInPrompt } from '@/app/components/hub/clarity'
 import SeasonRulesPanel from '@/app/components/nest/SeasonRulesPanel'
 import { PRIZE_ELIGIBILITY } from '@/lib/destiny/seasonCatalog'
@@ -158,9 +159,12 @@ function WeekExtras({
       {snapshot ? (
         <>
           {nightfall ? (
-            <p className="gh-muted">
-              Nightfall: {nightfall}. {snapshot.weekLabel} · resets in {snapshot.resetsInLabel}
-            </p>
+            <div className="gh-nightfall-line">
+              <p className="gh-muted">
+                Nightfall: {nightfall}. {snapshot.weekLabel} · resets in {snapshot.resetsInLabel}
+              </p>
+              <ActivityLootButton name={nightfall} kindLabel="Nightfall" featured />
+            </div>
           ) : null}
           <ContractList snapshot={snapshot} />
           {snapshot.events.length ? (

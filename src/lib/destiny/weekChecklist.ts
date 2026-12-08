@@ -61,6 +61,8 @@ export interface WeekPayload {
   rotationSource: RotationSource
   sourceLabel: string
   activities: WeekChecklistActivity[]
+  /** Grandmaster or featured strike when a live source named one. */
+  nightfall?: string
   note: string
   personal: PersonalWeekStatus
 }
@@ -396,6 +398,7 @@ export function buildWeekPayload(state: WeeklyResetState, personal: PersonalWeek
       state.featuredRaids.map((raid) => raid.name),
       state.featuredDungeons.map((dungeon) => dungeon.name)
     ),
+    ...(state.nightfall && !/pantheon/i.test(state.nightfall) ? { nightfall: state.nightfall } : {}),
     note: WEEK_CLEAR_NOTE,
     personal,
   }
