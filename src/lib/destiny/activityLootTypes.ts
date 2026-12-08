@@ -17,6 +17,12 @@ export interface ActivityLootItem {
   tier: ActivityLootTier
   className?: string
   setName?: string
+  /** Encounter, chest, or quest-free source that drops this item. */
+  encounter: string
+  /** How an exotic is obtained, when that is more specific than the encounter name. */
+  obtain?: string
+  /** Master, Timelost, or focusing note for this drop. */
+  detail?: string
 }
 
 export interface ActivityLootTable {
@@ -24,8 +30,8 @@ export interface ActivityLootTable {
   name: string
   source: ActivityLootSource
   sourceDetail: string
-  /** Bungie does not publish encounter drop tables for these activities. */
-  encounterGrouping: 'unavailable'
+  /** Curated encounter groups, or unverified when no sourced table exists. */
+  encounterGrouping: 'curated' | 'unverified'
   manifestVersion: string
   /** Shown when this activity is on the current weekly featured list. */
   featuredLabel: string
@@ -35,6 +41,8 @@ export interface ActivityLootTable {
 
 export function lootItemTypeLabel(item: Pick<ActivityLootItem, 'kind' | 'slot' | 'typeName' | 'className' | 'tier'>): string {
   if (item.kind === 'weapon') return `${item.tier} · ${item.slot} ${item.typeName}`
-  const classLabel = item.className ? `${item.className} ` : ''
+  const className = item.className ?? ''
+  const typeAlreadyNamesClass = className && item.typeName.toLowerCase().startsWith(className.toLowerCase())
+  const classLabel = className && !typeAlreadyNamesClass ? `${className} ` : ''
   return `${item.tier} · ${classLabel}${item.typeName}`
 }

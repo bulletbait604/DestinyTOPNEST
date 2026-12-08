@@ -8,12 +8,13 @@
  * are DestinyInventoryItemDefinition fields. Exotic weapons that the badge
  * omits are added when their collectible sourceString still names the activity.
  *
- * DestinyActivityDefinition.rewards is not the loot table: those lists are
- * empty or generic engrams. Collectible sources do not name an encounter.
+ * Encounter groups and the "still available" filter live in encounterLoot.ts.
+ * Items without a sourced encounter are left out of the popup.
  */
 
 import generated from '@/lib/destiny/activityLootTables.generated.json'
 import { normalizeActivityKey } from '@/lib/destiny/activityIconPaths'
+import { curateActivity, lootRemovals, UNVERIFIED_LOOT, type PoolItem } from '@/lib/destiny/encounterLoot'
 import type { ActivityLootItem, ActivityLootTable } from '@/lib/destiny/activityLootTypes'
 
 export type { ActivityLootItem, ActivityLootTable } from '@/lib/destiny/activityLootTypes'
@@ -54,45 +55,79 @@ export function lootActivityKey(name: string): string {
   return normalizeActivityKey(key)
 }
 
-function notesFor(table: GeneratedTable): string[] {
-  const notes = [
-    'Bungie does not publish which encounter drops each item. This is the activity pool from collectibles and collection badges.',
-  ]
-  const weapons = table.items.filter((item) => item.kind === 'weapon')
-  const armor = table.items.some((item) => item.kind === 'armor')
-  if (weapons.length === 0) {
-    notes.push('Collectible sources for this activity list armor only. Quest exotics are not tagged as drops.')
-  } else if (!armor && weapons.length === 1) {
-    notes.push('This is the strike weapon Bungie tags to that Nightfall. The weekly rotating weapon is not assigned per strike in the manifest.')
-  } else if (table.source === 'collectible-source' && armor && weapons.length < 3) {
-    notes.push('Only the weapons Bungie still tags to this activity are listed.')
-  }
-  return notes
+function iconUrlFor(iconPath: string): string {
+  return iconPath.startsWith('http') ? iconPath : `${BUNGIE}${iconPath}`
 }
 
-function withIcons(key: string, table: GeneratedTable): ActivityLootTable {
-  const items: ActivityLootItem[] = table.items.map((item) => ({
-    ...item,
-    iconUrl: item.iconPath.startsWith('http') ? item.iconPath : `${BUNGIE}${item.iconPath}`,
-  }))
-  return {
-    key,
-    name: table.name,
-    source: table.source,
-    sourceDetail: table.sourceDetail,
-    encounterGrouping: 'unavailable',
-    manifestVersion: generated.manifestVersion,
-    featuredLabel: FEATURED_LABEL,
-    notes: notesFor(table),
-    items,
+function toLootItem(item: PoolItem & { encounter: string; obtain?: string; detail?: string }): ActivityLootItem {
+  return { ...item, iconUrl: iconUrlFor(item.iconPath) }
+}
+
+const curatedByKey = new Map<string, ActivityLootTable>()
+
+function tableForKey(key: string): ActivityLootTable | null {
+  const cached = curatedByKey.get(key)
+  if (cached) return cached
+  const table = tables[key]
+  if (!table) return null
+  const pool = table.items as PoolItem[]
+  const unverified = UNVERIFIED_LOOT[key]
+  const curated = unverified ? null : curateActivity(key, pool)
+  const nightfallWeapon = !curated && table.sourceDetail.includes('Nightfall strike') && pool.length === 1 && pool[0]?.kind === 'weapon'
+  let built: ActivityLootTable
+  if (curated) {
+    built = {
+      key,
+      name: table.name,
+      source: table.source,
+      sourceDetail: curated.source,
+      encounterGrouping: 'curated',
+      manifestVersion: generated.manifestVersion,
+      featuredLabel: FEATURED_LABEL,
+      notes: curated.notes,
+      items: curated.items.map(toLootItem),
+    }
+  } else if (nightfallWeapon && pool[0]) {
+    built = {
+      key,
+      name: table.name,
+      source: table.source,
+      sourceDetail: table.sourceDetail,
+      encounterGrouping: 'curated',
+      manifestVersion: generated.manifestVersion,
+      featuredLabel: FEATURED_LABEL,
+      notes: ['This is the weapon Bungie tags to that Nightfall completion. The weekly rotating Nightfall weapon is not assigned per strike in the manifest.'],
+      items: [toLootItem({ ...pool[0], encounter: 'Nightfall completion' })],
+    }
+  } else {
+    built = {
+      key,
+      name: table.name,
+      source: table.source,
+      sourceDetail: table.sourceDetail,
+      encounterGrouping: 'unverified',
+      manifestVersion: generated.manifestVersion,
+      featuredLabel: FEATURED_LABEL,
+      notes: [unverified ?? 'No sourced encounter table is available, so gear is not shown.'],
+      items: [],
+    }
   }
+  curatedByKey.set(key, built)
+  return built
+}
+
+export function lootRemovedFromRotation(): { activity: string; name: string; hash?: number; reason: string }[] {
+  const rows = []
+  for (const [key, table] of Object.entries(tables)) {
+    rows.push(...lootRemovals(key, table.items as PoolItem[]))
+  }
+  return rows
 }
 
 export function getActivityLootTable(name: string): ActivityLootTable | null {
   const key = lootActivityKey(name)
-  const table = tables[key]
-  if (!table) return null
-  return withIcons(key, table)
+  if (!tables[key]) return null
+  return tableForKey(key)
 }
 
 export function listActivityLootKeys(): string[] {

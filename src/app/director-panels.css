@@ -284,9 +284,8 @@
 .gh-loot-item {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
-  grid-template-rows: auto auto;
   column-gap: 8px;
-  align-items: center;
+  align-items: start;
   min-height: 72px;
   padding: 8px;
   border-radius: 10px;
@@ -295,7 +294,8 @@
 }
 
 .gh-loot-item img {
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 4;
+  align-self: center;
   width: 56px;
   height: 56px;
   object-fit: contain;
@@ -325,6 +325,13 @@
   font-size: 12px;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+.gh-loot-item-obtain {
+  color: var(--d2-gold);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: normal;
 }
 
 @media (max-width: 700px) {

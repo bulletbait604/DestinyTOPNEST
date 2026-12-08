@@ -28,11 +28,8 @@ interface ViewProps {
 
 function sectionsFor(items: ActivityLootItem[]): { title: string; items: ActivityLootItem[] }[] {
   const sections: { title: string; items: ActivityLootItem[] }[] = []
-  const weapons = items.filter((item) => item.kind === 'weapon')
-  if (weapons.length) sections.push({ title: 'Weapons', items: weapons })
   for (const item of items) {
-    if (item.kind !== 'armor') continue
-    const title = item.setName ? `${item.setName} armor` : 'Armor'
+    const title = item.encounter || 'Loot'
     const last = sections[sections.length - 1]
     if (last?.title === title) last.items.push(item)
     else sections.push({ title, items: [item] })
@@ -143,6 +140,8 @@ export function ActivityLootDialogView({
                         <img src={item.iconUrl} alt="" width={56} height={56} decoding="async" referrerPolicy="no-referrer" />
                         <span className="gh-loot-item-name">{item.name}</span>
                         <span className="gh-loot-item-type">{lootItemTypeLabel(item)}</span>
+                        {item.obtain ? <span className="gh-loot-item-obtain">{item.obtain}</span> : null}
+                        {item.detail ? <span className="gh-loot-item-obtain">{item.detail}</span> : null}
                       </li>
                     ))}
                   </ul>
