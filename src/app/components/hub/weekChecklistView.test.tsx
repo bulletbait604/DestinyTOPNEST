@@ -26,6 +26,8 @@ describe('week checklist view', () => {
     expect(html).toContain('href="/passport"')
     expect(html).toContain('Raid')
     expect(html).toContain('Dungeon')
+    expect(html.match(/Loot for /g)).toHaveLength(model.activities.length)
+    expect(html).not.toContain('role="dialog"')
   })
 
   it('shows a real clear and an honest gap once history has been checked', () => {

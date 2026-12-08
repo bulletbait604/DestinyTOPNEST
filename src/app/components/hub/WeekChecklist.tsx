@@ -13,6 +13,7 @@ import {
   type WeekPayload,
 } from '@/lib/destiny/weekChecklist'
 import { weeklyResetTimeLabel } from '@/lib/destiny/weeklyRotation'
+import { ActivityLootButton } from '@/app/components/hub/ActivityLootDialog'
 
 export interface WeekViewModel {
   weekLabel: string
@@ -21,6 +22,7 @@ export interface WeekViewModel {
   sourceLabel: string
   note: string
   activities: WeekChecklistActivity[]
+  nightfall?: string
   personal: PersonalWeekStatus | { status: 'loading'; message: string }
   error?: string
 }
@@ -56,6 +58,7 @@ export function weekViewFromSnapshot(snapshot: PublicHubSnapshot | null, signedI
     sourceLabel: snapshot ? 'Loading the weekly source…' : 'Loading this week…',
     note: WEEK_CLEAR_NOTE,
     activities: snapshot ? activitiesFromNames(snapshot.featuredRaids, snapshot.featuredDungeons) : [],
+    nightfall: snapshot?.nightfall && !/pantheon/i.test(snapshot.nightfall) ? snapshot.nightfall : undefined,
     personal: signedIn
       ? { status: 'loading', message: 'Checking your clears…' }
       : { status: 'signed_out', message: SIGNED_OUT_MESSAGE },
@@ -70,6 +73,7 @@ function viewFromPayload(payload: WeekPayload): WeekViewModel {
     sourceLabel: payload.sourceLabel,
     note: payload.note,
     activities: payload.activities,
+    nightfall: payload.nightfall,
     personal: payload.personal,
   }
 }
@@ -119,7 +123,7 @@ export function WeekChecklistView({
           ) : null}
         </p>
       ) : null}
-      {model.activities.length ? (
+      {model.activities.length || model.nightfall ? (
         <ul className="gh-week-list">
           {model.activities.map((activity) => {
             const state = rowState(model, activity)
@@ -138,10 +142,30 @@ export function WeekChecklistView({
                   <strong>{activity.name}</strong>
                   {when ? <span className="gh-muted">{when}</span> : null}
                 </span>
-                <span className={`gh-week-status is-${state}`}>{clearStatusLabel(state)}</span>
+                <span className="gh-week-actions">
+                  <span className={`gh-week-status is-${state}`}>{clearStatusLabel(state)}</span>
+                  <ActivityLootButton
+                    name={activity.name}
+                    kindLabel={activity.kind === 'raid' ? 'Raid' : 'Dungeon'}
+                    iconUrl={activity.iconUrl}
+                    featured
+                  />
+                </span>
               </li>
             )
           })}
+          {model.nightfall ? (
+            <li className="gh-week-row is-not_checked">
+              <span className="gh-week-art" aria-hidden="true" />
+              <span className="gh-week-copy">
+                <span className="gh-week-kind">Nightfall</span>
+                <strong>{model.nightfall}</strong>
+              </span>
+              <span className="gh-week-actions">
+                <ActivityLootButton name={model.nightfall} kindLabel="Nightfall" featured />
+              </span>
+            </li>
+          ) : null}
         </ul>
       ) : model.sourceLabel.startsWith('Loading') || model.personal.status === 'loading' ? (
         <p className="gh-muted">Loading this week…</p>
@@ -188,6 +212,7 @@ export default function WeekChecklist({
         weekLabel: current.weekLabel || seeded.weekLabel,
         resetsInLabel: current.resetsInLabel || seeded.resetsInLabel,
         activities: current.activities.length ? current.activities : seeded.activities,
+        nightfall: current.nightfall || seeded.nightfall,
         personal: current.personal.status === 'loading' ? seeded.personal : current.personal,
       }
     })
