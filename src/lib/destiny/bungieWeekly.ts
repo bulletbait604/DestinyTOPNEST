@@ -16,6 +16,7 @@ import {
   CANONICAL_RAIDS,
   DUNGEON_ACTIVITY_MODE,
   RAID_ACTIVITY_MODE,
+  knownFeaturedActivity,
   selectFeaturedWeeklyActivities,
   type FeaturedSelection,
   type WeeklyMilestoneSnapshot,
@@ -45,6 +46,7 @@ for (const [key, entry] of Object.entries(ACTIVITY_CATALOG)) {
 interface PublicMilestoneActivity {
   activityHash?: number | string
   activityModeType?: number | string
+  challengeObjectiveHashes?: Array<number | string>
 }
 
 interface PublicMilestone {
@@ -191,6 +193,79 @@ function catalogSnapshots(entries: Array<[string, PublicMilestone]>): WeeklyMile
   return entries.map(([hash, milestone]) => snapshotFromMilestone(hash, milestone, null, new Map()))
 }
 
+function activityHasWeeklyChallenge(activity: PublicMilestoneActivity): boolean {
+  return (activity.challengeObjectiveHashes ?? []).some((hash) => asNumber(hash) != null)
+}
+
+function milestoneHasWeeklyChallenge(milestone: PublicMilestone): boolean {
+  return (milestone.activities ?? []).some(activityHasWeeklyChallenge)
+}
+
+function dedupeNames(names: string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const name of names) {
+    const key = name.trim().toLowerCase()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(name)
+  }
+  return out
+}
+
+/**
+ * Current public milestones list every raid, not a single "Featured Raid" row.
+ * Featured rotator raids are the canonical raids whose live activities carry a
+ * weekly challenge. The current expansion raid can also have a challenge, so
+ * names outside the rotator catalog are ignored.
+ */
+function selectRotatorChallenges(
+  rows: Array<{ milestone: PublicMilestone; definition: DefinitionDisplay | null }>,
+  now: Date
+): FeaturedSelection | null {
+  const raids: string[] = []
+  const dungeons: string[] = []
+  const ends: number[] = []
+  for (const { milestone, definition } of rows) {
+    if (!milestoneHasWeeklyChallenge(milestone)) continue
+    const start = milestone.startDate ? Date.parse(milestone.startDate) : Number.NaN
+    const end = milestone.endDate ? Date.parse(milestone.endDate) : Number.NaN
+    if (Number.isFinite(start) && start > now.getTime()) continue
+    if (Number.isFinite(end) && end <= now.getTime()) continue
+    const known = knownFeaturedActivity(definition?.displayProperties?.name ?? '')
+    if (!known) continue
+    if (known.kind === 'raid') raids.push(known.display)
+    else dungeons.push(known.display)
+    if (Number.isFinite(end)) ends.push(end)
+  }
+  const uniqueRaids = dedupeNames(raids)
+  const uniqueDungeons = dedupeNames(dungeons)
+  if (uniqueRaids.length < 2 && uniqueDungeons.length < 2) return null
+  return {
+    raids: uniqueRaids.slice(0, 2),
+    dungeons: uniqueDungeons.slice(0, 2),
+    endsAtMs: ends.length ? Math.min(...ends) : undefined,
+  }
+}
+
+function mergeSelections(primary: FeaturedSelection | null, fallback: FeaturedSelection | null): FeaturedSelection | null {
+  if (!primary) return fallback
+  if (!fallback) return primary
+  const raids = primary.raids.length >= 2 ? primary.raids : fallback.raids
+  const dungeons = primary.dungeons.length >= 2 ? primary.dungeons : fallback.dungeons
+  const ends = [primary.endsAtMs, fallback.endsAtMs].filter((value): value is number => value != null && Number.isFinite(value))
+  if (raids.length < 2 && dungeons.length < 2 && !primary.pantheon && !fallback.pantheon && !primary.nightfall && !fallback.nightfall) {
+    return null
+  }
+  return {
+    raids: raids.slice(0, 2),
+    dungeons: dungeons.slice(0, 2),
+    pantheon: primary.pantheon || fallback.pantheon,
+    nightfall: primary.nightfall || fallback.nightfall,
+    endsAtMs: ends.length ? Math.min(...ends) : undefined,
+  }
+}
+
 /** Fetch milestones and resolve activity names. Null when the API key is missing or the call fails. */
 export async function loadBungieFeaturedSelection(
   now: Date,
@@ -256,8 +331,13 @@ export async function loadBungieFeaturedSelection(
   const snapshots = weekly.map(({ hash, milestone, definition }) =>
     snapshotFromMilestone(hash, milestone, definition, activityNames)
   )
-  const selected = selectFeaturedWeeklyActivities(snapshots, now)
-  if (!pairComplete(selected)) {
+  const fromChallenges = selectRotatorChallenges(definitions, now)
+  const fromLabels = selectFeaturedWeeklyActivities(snapshots, now)
+  const selected = mergeSelections(fromChallenges, fromLabels)
+  if (fromChallenges?.raids.length === 2) {
+    console.info(`[weekly] live milestones named featured raids from weekly challenges (${fromChallenges.raids.join(', ')})`)
+  }
+  if ((selected?.raids.length ?? 0) < 2 && (selected?.dungeons.length ?? 0) < 2) {
     warnWeekly(
       'Bungie milestones did not name this week\'s featured pair',
       `raids=${selected?.raids.length ?? 0} dungeons=${selected?.dungeons.length ?? 0} milestones=${entries.length}`
