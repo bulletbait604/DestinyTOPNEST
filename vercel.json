@@ -125,7 +125,8 @@
       "memory": 512
     },
     "src/app/api/destiny/cron/weekly-rotation/route.ts": {
-      "memory": 1024
+      "memory": 1024,
+      "maxDuration": 60
     },
     "src/app/api/destiny/cron/weekly-meta-builds/route.ts": {
       "memory": 1024

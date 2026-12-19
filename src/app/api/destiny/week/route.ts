@@ -13,6 +13,7 @@ import {
 import { getWeeklyResetState } from '@/lib/destiny/weeklyRotation'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 30
 
 /**
  * Featured raids and dungeons for the current week, plus the signed-in

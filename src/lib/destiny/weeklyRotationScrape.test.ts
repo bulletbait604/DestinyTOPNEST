@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignScrapedSelection, htmlToPlainText, parseWeeklyResetText, selectRedditResetPost } from '@/lib/destiny/weeklyRotationScrape'
+import { alignScrapedSelection, htmlToPlainText, kyberWeekUrls, parseWeeklyResetText, selectRedditResetPost } from '@/lib/destiny/weeklyRotationScrape'
 
 const OCT_14 = new Date('2026-10-14T12:00:00.000Z')
 
@@ -72,5 +72,11 @@ describe('weekly reset post parser', () => {
     )
     expect(text).toContain('2026-10-13')
     expect(parseWeeklyResetText(text ?? '')?.raids).toEqual(['Vow of the Disciple', 'Last Wish'])
+  })
+
+  it('asks Kyber for the abbreviated December slug used on the live reset page', () => {
+    expect(kyberWeekUrls(new Date('2026-12-17T18:00:00.000Z'))[0]).toBe(
+      'https://kyberscorner.com/destiny-2-weekly-reset-dec-15-2026/'
+    )
   })
 })

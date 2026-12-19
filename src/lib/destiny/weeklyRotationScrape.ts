@@ -139,10 +139,20 @@ export function selectRedditResetPost(payload: unknown, now: Date): string | nul
   return `${chosen.title ?? ''}\n${chosen.selftext ?? ''}`
 }
 
-function kyberWeekUrl(now: Date): string {
+/** Kyber publishes both abbreviated and full month slugs. */
+export function kyberWeekUrls(now: Date): string[] {
   const start = getCurrentWeekResetStart(now)
-  const month = start.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' }).toLowerCase()
-  return `https://kyberscorner.com/destiny-2-weekly-reset-${month}-${start.getUTCDate()}-${start.getUTCFullYear()}/`
+  const day = start.getUTCDate()
+  const year = start.getUTCFullYear()
+  const longMonth = start.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' }).toLowerCase()
+  const shortMonth = start
+    .toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+    .toLowerCase()
+    .replace('.', '')
+  return [
+    `https://kyberscorner.com/destiny-2-weekly-reset-${shortMonth}-${day}-${year}/`,
+    `https://kyberscorner.com/destiny-2-weekly-reset-${longMonth}-${day}-${year}/`,
+  ]
 }
 
 async function fetchText(url: string, timeoutMs: number): Promise<string | null> {
@@ -174,11 +184,12 @@ export async function fetchScrapedFeaturedWeek(now: Date): Promise<FeaturedSelec
     }
   }
 
-  for (const url of [kyberWeekUrl(now), TODAY_IN_DESTINY]) {
-    const page = await fetchText(url, 6000)
+  for (const url of [...kyberWeekUrls(now), TODAY_IN_DESTINY]) {
+    const page = await fetchText(url, 4000)
     if (!page) continue
     const parsed = parseWeeklyResetText(htmlToPlainText(page))
     if (parsed && parsed.raids.length >= 2 && parsed.dungeons.length >= 2) return alignScrapedSelection(parsed, now)
   }
+  console.warn('[weekly] reset-post scrape missed Reddit, Kyber, and Today in Destiny')
   return null
 }

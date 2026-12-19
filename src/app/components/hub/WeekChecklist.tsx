@@ -9,6 +9,7 @@ import {
   WEEK_CLEAR_NOTE,
   type ClearState,
   type PersonalWeekStatus,
+  type RotationSource,
   type WeekChecklistActivity,
   type WeekPayload,
 } from '@/lib/destiny/weekChecklist'
@@ -20,6 +21,7 @@ export interface WeekViewModel {
   resetsInLabel: string
   resetAt?: string
   sourceLabel: string
+  rotationSource?: RotationSource
   note: string
   activities: WeekChecklistActivity[]
   nightfall?: string
@@ -71,6 +73,7 @@ function viewFromPayload(payload: WeekPayload): WeekViewModel {
     resetsInLabel: payload.resetsInLabel,
     resetAt: payload.resetAt,
     sourceLabel: payload.sourceLabel,
+    rotationSource: payload.rotationSource,
     note: payload.note,
     activities: payload.activities,
     nightfall: payload.nightfall,
@@ -113,6 +116,11 @@ export function WeekChecklistView({
         <WeeklyResetClock resetAt={model.resetAt} />
       </div>
       <p className="gh-week-note">{model.note}</p>
+      {model.rotationSource === 'schedule' ? (
+        <p className="gh-week-source" role="status">
+          Backup list. Live weekly rotation is unavailable.
+        </p>
+      ) : null}
       {model.error ? (
         <p className="gh-alert" role="alert">
           {model.error}{' '}
