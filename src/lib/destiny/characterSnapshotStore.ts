@@ -10,7 +10,7 @@ import {
 
 async function collection() {
   const client = await clientPromise
-  return client.db(getMongoDbName()).collection(DESTINY_COLLECTIONS.characterSnapshots)
+  return client.db(getMongoDbName()).collection<CharacterSnapshotDoc & { _id: string }>(DESTINY_COLLECTIONS.characterSnapshots)
 }
 
 let indexReady: Promise<void> | null = null

@@ -7,6 +7,7 @@ import { QuickRateHost } from '@/app/components/hub/QuickRate'
 import { DirectorIcon } from '@/app/components/hub/directorIcons'
 import { SeasonPointsBar } from '@/app/components/hub/PageHeader'
 import { BRAND_LOGO_ALT, BRAND_LOGO_PATH, HUB_NAME } from '@/lib/destiny/branding'
+import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { navigateDestinyTab, navigateGuardianSearch } from '@/lib/routing/tabUrl'
 import { DestinyLookCredit, DestinyLookMenu, useDestinyLook } from '@/app/components/hub/DestinyLook'
@@ -127,7 +128,7 @@ export default function HubChrome({
             Kick
           </a>
           <a href="/boards">Leaderboards</a>
-          <a href="/builds">Builds</a>
+          <Link href="/builds">Builds</Link>
           <a href="/ask">Ask</a>
           <a href="/rules">Prize rules</a>
         </nav>

@@ -111,7 +111,7 @@ async function readSyncDoc(weekStart: string): Promise<MetaBuildWeeklySyncDoc | 
     const client = await clientPromise
     const doc = await client
       .db(getMongoDbName())
-      .collection(DESTINY_COLLECTIONS.metaBuildWeeklySync)
+      .collection<MetaBuildWeeklySyncDoc>(DESTINY_COLLECTIONS.metaBuildWeeklySync)
       .findOne({ _id: weekStart })
     return doc as MetaBuildWeeklySyncDoc | null
   } catch {
@@ -123,7 +123,7 @@ async function writeSyncDoc(doc: MetaBuildWeeklySyncDoc): Promise<void> {
   const client = await clientPromise
   await client
     .db(getMongoDbName())
-    .collection(DESTINY_COLLECTIONS.metaBuildWeeklySync)
+    .collection<MetaBuildWeeklySyncDoc>(DESTINY_COLLECTIONS.metaBuildWeeklySync)
     .updateOne({ _id: doc._id }, { $set: doc }, { upsert: true })
 }
 

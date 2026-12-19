@@ -71,7 +71,7 @@ async function db() {
 export async function getGearCatalogMeta(): Promise<GearCatalogMeta | null> {
   try {
     const doc = await (await db())
-      .collection(DESTINY_COLLECTIONS.gearCatalogMeta)
+      .collection<GearCatalogMeta>(DESTINY_COLLECTIONS.gearCatalogMeta)
       .findOne({ _id: 'armor_mod_catalog' })
     return doc as GearCatalogMeta | null
   } catch {

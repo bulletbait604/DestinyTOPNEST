@@ -41,21 +41,20 @@ export async function createBungieOAuthState(input: {
 
 export async function consumeBungieOAuthState(state: string): Promise<BungieOAuthStateRecord | null> {
   const row = await (await db())
-    .collection(DESTINY_COLLECTIONS.oauthStates)
+    .collection<BungieOAuthStateRecord>(DESTINY_COLLECTIONS.oauthStates)
     .findOneAndDelete({
       state,
       expiresAt: { $gt: new Date() },
     })
 
-  if (!row.value) return null
+  if (!row) return null
 
-  const doc = row.value as unknown as BungieOAuthStateRecord
   return {
-    state: doc.state,
-    userId: doc.userId,
-    redirectUri: doc.redirectUri,
-    returnPath: doc.returnPath,
-    createdAt: doc.createdAt,
-    expiresAt: doc.expiresAt,
+    state: row.state,
+    userId: row.userId,
+    redirectUri: row.redirectUri,
+    returnPath: row.returnPath,
+    createdAt: row.createdAt,
+    expiresAt: row.expiresAt,
   }
 }

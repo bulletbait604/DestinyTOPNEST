@@ -136,7 +136,7 @@ async function cachedManifestVersion(): Promise<string | undefined> {
 async function readCache(entityType: ManifestEntityType, hash: number): Promise<CacheDoc | null> {
   try {
     const client = await clientPromise
-    const doc = await client.db(getMongoDbName()).collection(CACHE_COLLECTION).findOne({ _id: cacheId(entityType, hash) })
+    const doc = await client.db(getMongoDbName()).collection<CacheDoc>(CACHE_COLLECTION).findOne({ _id: cacheId(entityType, hash) })
     if (!doc) return null
     const age = Date.now() - new Date(doc.cachedAt as string).getTime()
     if (age > CACHE_TTL_MS) return null
@@ -152,7 +152,7 @@ async function readCache(entityType: ManifestEntityType, hash: number): Promise<
 async function writeCache(entry: CacheDoc): Promise<void> {
   try {
     const client = await clientPromise
-    await client.db(getMongoDbName()).collection(CACHE_COLLECTION).updateOne(
+    await client.db(getMongoDbName()).collection<CacheDoc>(CACHE_COLLECTION).updateOne(
       { _id: entry._id },
       { $set: entry },
       { upsert: true }

@@ -4,6 +4,7 @@
  * Built-in lists remain the fallback when nothing has been saved.
  */
 
+import type { Document } from 'mongodb'
 import clientPromise from '@/lib/mongodb'
 import { getMongoDbName } from '@/lib/database'
 import { DESTINY_COLLECTIONS } from '@/lib/destiny/collections'
@@ -176,7 +177,7 @@ export async function readSiteContent(): Promise<SiteContentRecord | null> {
   if (!process.env.MONGODB_URI?.trim()) return null
   try {
     const client = await clientPromise
-    const doc = await client.db(getMongoDbName()).collection(DESTINY_COLLECTIONS.siteContent).findOne({ _id: DOC_ID })
+    const doc = await client.db(getMongoDbName()).collection<Document & { _id: string }>(DESTINY_COLLECTIONS.siteContent).findOne({ _id: DOC_ID })
     if (!doc) return null
     const contracts = Array.isArray(doc.contracts) && doc.contracts.every(isWeeklyContractDefinition) ? doc.contracts : null
     const events = Array.isArray(doc.events) ? doc.events.filter(isNightOpsEvent) : []
@@ -216,7 +217,7 @@ async function writeSiteContent(patch: Partial<SiteContentRecord>): Promise<Site
   const client = await clientPromise
   await client
     .db(getMongoDbName())
-    .collection(DESTINY_COLLECTIONS.siteContent)
+    .collection<Document & { _id: string }>(DESTINY_COLLECTIONS.siteContent)
     .updateOne({ _id: DOC_ID }, { $set: { ...next } }, { upsert: true })
   return next
 }
