@@ -11,6 +11,14 @@ function isBareId(value: string): boolean {
   return /^\d{5,}$/.test(trimmed) || trimmed.startsWith('bungie:')
 }
 
+/** Stored fallback when a Bungie name was never saved on the clear. */
+export function isPlaceholderDisplayName(value: string | undefined | null): boolean {
+  const trimmed = (value ?? '').trim()
+  if (!trimmed) return true
+  if (/^guardian$/i.test(trimmed)) return true
+  return isBareId(trimmed)
+}
+
 /** `Name#1234`. The code is four digits, matching Bungie Global Display Name. */
 export function formatBungieGlobalName(
   name?: string | null,
@@ -32,6 +40,10 @@ export function preferBungieGlobalName(current: string | undefined, next: string
   const b = (next ?? '').trim()
   if (!a) return b
   if (!b) return a
+  const aPlaceholder = isPlaceholderDisplayName(a)
+  const bPlaceholder = isPlaceholderDisplayName(b)
+  if (aPlaceholder && !bPlaceholder) return b
+  if (bPlaceholder && !aPlaceholder) return a
   const aGlobal = isBungieGlobalName(a)
   const bGlobal = isBungieGlobalName(b)
   if (bGlobal && !aGlobal) return b

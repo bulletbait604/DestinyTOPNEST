@@ -3,6 +3,7 @@ import { aggregateLeaderboard } from '@/lib/destiny/leaderboards'
 import {
   formatBungieGlobalName,
   isBungieGlobalName,
+  isPlaceholderDisplayName,
   preferBungieGlobalName,
   primaryMembershipId,
 } from '@/lib/destiny/guardianIdentity'
@@ -67,6 +68,10 @@ describe('Bungie global names', () => {
     expect(isBungieGlobalName('SilverWolf27')).toBe(false)
     expect(preferBungieGlobalName('SilverWolf27', 'SilverWolf27#1750')).toBe('SilverWolf27#1750')
     expect(preferBungieGlobalName('SilverWolf27#1750', 'SilverWolf27')).toBe('SilverWolf27#1750')
+    expect(isPlaceholderDisplayName('Guardian')).toBe(true)
+    expect(isPlaceholderDisplayName('SilverWolf27#1750')).toBe(false)
+    expect(preferBungieGlobalName('Guardian', 'SilverWolf27')).toBe('SilverWolf27')
+    expect(preferBungieGlobalName('Guardian', 'SilverWolf27#1750')).toBe('SilverWolf27#1750')
   })
 
   it('follows a cross-save alias to the primary membership', () => {

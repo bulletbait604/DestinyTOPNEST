@@ -72,6 +72,8 @@ describe('guardian hub home', () => {
     const dungeonCard = html.slice(html.indexOf('Dungeon Leaderboard'), html.indexOf('New Teammates Leaderboard'))
     const teammatesCard = html.slice(html.indexOf('New Teammates Leaderboard'))
     expect(raidCard).toContain('RaidLead')
+    expect(raidCard.match(/#1 RaidLead/g)).toHaveLength(1)
+    expect(raidCard).not.toContain('gh-sr')
     expect(raidCard).toContain('RaidTwo')
     expect(raidCard).not.toContain('DunLead')
     expect(raidCard).not.toContain('TeamLead')

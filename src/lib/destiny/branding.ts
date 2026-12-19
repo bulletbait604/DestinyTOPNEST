@@ -12,9 +12,11 @@ export const BRAND_TAGLINE =
 export const BRAND_MISSION =
   'Check the featured raids and dungeons before Tuesday’s reset. Sign in with Bungie to see your own clears. Scoring, votes, and builds stay available.'
 
-/** Logo assets (public/) */
-export const BRAND_LOGO_PATH = '/brand/topnest-logo.png'
+/** Logo assets (public/). Navbar and loading marks use the small file. */
+export const BRAND_MARK_PATH = '/brand/topnest-mark-128.webp'
+export const BRAND_LOGO_PATH = '/brand/topnest-logo-512.webp'
 export const BRAND_LOGO_ALT = "Destiny's Top Nest — community Guardian hub"
+export const SITE_URL = 'https://topnest.app'
 
 /**
  * Palette extracted from the Top Nest crest logo + in-game element / rarity colors.

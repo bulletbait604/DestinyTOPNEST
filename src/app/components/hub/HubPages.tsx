@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PublicFeaturedBuild, PublicHubSnapshot, PublicTopGuardian } from '@/lib/destiny/publicHub'
+import { isPlaceholderDisplayName } from '@/lib/destiny/guardianIdentity'
 import { navigateGuardianSearch } from '@/lib/routing/tabUrl'
 import { recentRunLines, scoreBoardLines, scorePointsLine, type ScoreRunRow, type ScoreStanding } from '@/lib/destiny/scoreStatus'
 import { RateButton, RunCrownList } from '@/app/components/hub/QuickRate'
@@ -133,7 +134,10 @@ export function ContractList({
 }
 
 export function SherpaList({ snapshot }: { snapshot: PublicHubSnapshot }) {
-  if (!snapshot.sherpas.length) {
+  const sherpas = snapshot.sherpas
+    .filter((row) => !isPlaceholderDisplayName(row.displayName))
+    .map((row, index) => ({ ...row, rank: index + 1 }))
+  if (!sherpas.length) {
     return (
       <EmptyNote
         title="No teachers on the board yet"
@@ -146,7 +150,7 @@ export function SherpaList({ snapshot }: { snapshot: PublicHubSnapshot }) {
   }
   return (
     <ol className="gh-list">
-      {snapshot.sherpas.map((row) => (
+      {sherpas.map((row) => (
         <li key={`${row.rank}-${row.displayName}`}>
           <span className="ios-row-copy">
             <strong>
@@ -533,17 +537,6 @@ export function ScoreRuns({ signedIn, onLogin }: { signedIn: boolean; onLogin: (
   )
 }
 
-function HomeSkeleton() {
-  return (
-    <div className="gh-home-skeleton" aria-hidden>
-      <span />
-      <span />
-      <span />
-      <span />
-    </div>
-  )
-}
-
 export function HubHome({
   snapshot,
   loading,
@@ -559,7 +552,9 @@ export function HubHome({
 }) {
   return (
     <div className="gh-stack gh-home">
-      {loading ? <HomeSkeleton /> : <WeekChecklist snapshot={snapshot} signedIn={signedIn} onLogin={onLogin} />}
+      <div className="gh-home-week">
+        <WeekChecklist snapshot={snapshot} signedIn={signedIn} onLogin={onLogin} />
+      </div>
       <div className="gh-action-cards">
         <article className="gh-action-card gh-tone-arc">
           <h2>Score Your Runs</h2>
@@ -741,14 +736,12 @@ function HomeLeaderboards({ rows }: { rows: PublicTopGuardian[] }) {
     <div className="gh-home-boards">
       {HOME_BOARDS.map((board) => {
         const boardRows = rows.filter((row) => row.board === board.id).slice(0, 5)
-        const leader = boardRows.find((row) => row.rank === 1) ?? boardRows[0]
         return (
           <article key={board.id} className="gh-home-board" aria-labelledby={`gh-board-${board.id}`}>
             <div className="gh-board-art" style={{ backgroundImage: `url(${board.art})` }} />
             <header className="gh-home-board-head">
               <h3 id={`gh-board-${board.id}`}>{board.title}</h3>
             </header>
-            {leader ? <p className="gh-sr">#1 {leader.displayName}</p> : null}
             {boardRows.length ? (
               <ol className="gh-home-board-list">
                 {boardRows.map((row) => (
