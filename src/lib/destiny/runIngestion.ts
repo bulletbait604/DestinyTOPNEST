@@ -1,4 +1,5 @@
-﻿import { getActivityHistory, getAllClanMembersWithPresence, getPlayerProfile, getPostGameCarnageReport } from '@/lib/destiny/bungieClient'
+﻿import { getActivityHistory, getAllClanMembersWithPresence, getPlayerProfile } from '@/lib/destiny/bungieClient'
+import { getCachedPostGameCarnageReport } from '@/lib/destiny/pgcrCache'
 import {
   evaluateRunLegitimacy,
   verificationStatusFromReview,
@@ -230,7 +231,7 @@ async function pgcrToRunRecord(
     ownerMembershipId?: string
   }
 ): Promise<{ record: RunRecord; pgcr: PgcrResponse } | null> {
-  const pgcr = (await getPostGameCarnageReport(instanceId, options.accessToken)) as PgcrResponse
+  const pgcr = (await getCachedPostGameCarnageReport(instanceId, options.accessToken)) as PgcrResponse
   const details = pgcr.activityDetails
   if (!details) return null
 
@@ -375,6 +376,7 @@ type SyncResult = {
   }[]
   hasMore: boolean
   cursor: SyncCursor | null
+  remaining?: ScoreRunRequest[]
 }
 
 export type ScoreRunRequest = { instanceId: string; type: 'raid' | 'dungeon' }
@@ -390,6 +392,9 @@ export async function syncRunsForUser(
   await ensureDestinyIndexes()
 
   const accessToken = (await getValidAccessToken(stored)) ?? undefined
+  const budgetMs = options.timeBudgetMs ?? Number.POSITIVE_INFINITY
+  const started = Date.now()
+  const overBudget = () => Date.now() - started >= budgetMs
 
   const membershipType = stored.destinyMembershipType
   const membershipId = stored.bungieMembershipId
@@ -397,7 +402,7 @@ export async function syncRunsForUser(
     throw new Error('Missing Destiny membership — disconnect and reconnect Bungie.')
   }
 
-  const clanMembershipIds = await loadClanMembershipIds(stored.clanId)
+  const clanMembershipIds = overBudget() ? new Set<string>() : await loadClanMembershipIds(stored.clanId)
 
   const profile = (await getPlayerProfile(membershipType, membershipId, [100, 200], accessToken)) as {
     characters?: { data?: Record<string, { classType?: number }> }
@@ -417,8 +422,6 @@ export async function syncRunsForUser(
   let builds = 0
   const newRuns: SyncResult['newRuns'] = []
   const maxNew = options.maxNewImports ?? Number.POSITIVE_INFINITY
-  const budgetMs = options.timeBudgetMs ?? Number.POSITIVE_INFINITY
-  const started = Date.now()
   let cursor = options.cursor ?? emptySyncCursor()
   let importedNew = 0
   let hasMore = false
@@ -521,8 +524,6 @@ export async function syncRunsForUser(
     }
   }
 
-  const overBudget = () => Date.now() - started >= budgetMs
-
   while (cursor.character < characterCount) {
     if (Number.isFinite(maxNew) && importedNew >= maxNew) {
       hasMore = true
@@ -610,13 +611,20 @@ export async function syncRunsForUser(
 }
 
 /** Score specific raid or dungeon PGCRs, including clears from before this season. */
-export async function scoreSelectedRuns(stored: StoredDestinyUser, runs: ScoreRunRequest[]): Promise<SyncResult> {
+export async function scoreSelectedRuns(
+  stored: StoredDestinyUser,
+  runs: ScoreRunRequest[],
+  options: { timeBudgetMs?: number } = {}
+): Promise<SyncResult> {
   await ensureDestinyIndexes()
   const accessToken = (await getValidAccessToken(stored)) ?? undefined
   const membershipId = stored.bungieMembershipId
   if (!membershipId) throw new Error('That Guardian is not linked on TopNest yet.')
 
-  const clanMembershipIds = await loadClanMembershipIds(stored.clanId)
+  const budgetMs = options.timeBudgetMs ?? Number.POSITIVE_INFINITY
+  const started = Date.now()
+  const overBudget = () => Date.now() - started >= budgetMs
+  const clanMembershipIds = overBudget() ? new Set<string>() : await loadClanMembershipIds(stored.clanId)
   let synced = 0
   let imported = 0
   let flagged = 0
@@ -624,8 +632,16 @@ export async function scoreSelectedRuns(stored: StoredDestinyUser, runs: ScoreRu
   let builds = 0
   const newRuns: SyncResult['newRuns'] = []
   const seen = new Set<string>()
+  const queued = runs.slice(0, RECENT_HISTORY_PAGES * HISTORY_PAGE_SIZE * 2)
+  const remaining: ScoreRunRequest[] = []
 
-  for (const requested of runs.slice(0, RECENT_HISTORY_PAGES * HISTORY_PAGE_SIZE * 2)) {
+  for (let index = 0; index < queued.length; index += 1) {
+    const requested = queued[index]
+    if (!requested) continue
+    if (overBudget()) {
+      remaining.push(...queued.slice(index).filter((row) => /^\d{1,22}$/.test(row.instanceId) && !seen.has(row.instanceId)))
+      break
+    }
     if (!/^\d{1,22}$/.test(requested.instanceId) || seen.has(requested.instanceId)) continue
     seen.add(requested.instanceId)
     try {
@@ -699,5 +715,15 @@ export async function scoreSelectedRuns(stored: StoredDestinyUser, runs: ScoreRu
     }
   }
 
-  return { synced, imported, flagged, skipped, builds, newRuns, hasMore: false, cursor: null }
+  return {
+    synced,
+    imported,
+    flagged,
+    skipped,
+    builds,
+    newRuns,
+    hasMore: remaining.length > 0,
+    cursor: null,
+    remaining,
+  }
 }

@@ -198,6 +198,35 @@ type HistoryGetter = (
   page?: number
 ) => Promise<{ activities?: ActivityHistoryRowLike[] }>
 
+export type HistoryWalkCursor = {
+  character: number
+  mode: number
+  page: number
+}
+
+export type HistoryWalkResult = {
+  activities: HistoryActivity[]
+  hasMore: boolean
+  cursor: HistoryWalkCursor | null
+}
+
+export function parseHistoryWalkCursor(value: unknown): HistoryWalkCursor | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const cursor = value as Record<string, unknown>
+  const character = Number(cursor.character)
+  const mode = Number(cursor.mode)
+  const page = Number(cursor.page)
+  if (!Number.isInteger(character) || character < 0 || character > 12) return undefined
+  if (!Number.isInteger(mode) || mode < 0 || mode > 1) return undefined
+  if (!Number.isInteger(page) || page < 0 || page > 80) return undefined
+  return { character, mode, page }
+}
+
+const LOOKUP_MODES = [
+  [4, 'raid'],
+  [82, 'dungeon'],
+] as const
+
 /** Walk raid and dungeon history pages. Stops a mode early when a page is short. */
 export async function collectRaidDungeonHistory(
   input: {
@@ -207,36 +236,67 @@ export async function collectRaidDungeonHistory(
     pages: number
     countPerPage: number
     accessToken?: string
+    timeBudgetMs?: number
+    cursor?: HistoryWalkCursor
   },
   getHistory: HistoryGetter = getActivityHistory as HistoryGetter
-): Promise<HistoryActivity[]> {
-  const modes = [
-    [4, 'raid'],
-    [82, 'dungeon'],
-  ] as const
+): Promise<HistoryWalkResult> {
   const found: HistoryActivity[] = []
-  for (const characterId of input.characterIds) {
-    for (const [mode, type] of modes) {
-      for (let page = 0; page < input.pages; page += 1) {
-        const response = await getHistory(
-          input.membershipType,
-          input.membershipId,
-          characterId,
-          mode,
-          input.countPerPage,
-          input.accessToken,
-          page
-        )
-        const batch = response?.activities ?? []
-        for (const row of batch) {
-          const activity = activityFromHistoryRow(row, type)
-          if (activity) found.push(activity)
-        }
-        if (batch.length < input.countPerPage) break
+  const budgetMs = input.timeBudgetMs ?? Number.POSITIVE_INFINITY
+  const started = Date.now()
+  const overBudget = () => Number.isFinite(budgetMs) && Date.now() - started >= budgetMs
+  let character = input.cursor?.character ?? 0
+  let modeIndex = input.cursor?.mode ?? 0
+  let page = input.cursor?.page ?? 0
+
+  while (character < input.characterIds.length) {
+    if (overBudget()) {
+      return { activities: found, hasMore: true, cursor: { character, mode: modeIndex, page } }
+    }
+    const characterId = input.characterIds[character]
+    const spec = LOOKUP_MODES[modeIndex]
+    if (!characterId || !spec) {
+      character += 1
+      modeIndex = 0
+      page = 0
+      continue
+    }
+    const [mode, type] = spec
+    let batch: ActivityHistoryRowLike[] = []
+    try {
+      const response = await getHistory(
+        input.membershipType,
+        input.membershipId,
+        characterId,
+        mode,
+        input.countPerPage,
+        input.accessToken,
+        page
+      )
+      batch = response?.activities ?? []
+    } catch (error) {
+      if (found.length) {
+        return { activities: found, hasMore: true, cursor: { character, mode: modeIndex, page } }
       }
+      throw error
+    }
+    for (const row of batch) {
+      const activity = activityFromHistoryRow(row, type)
+      if (activity) found.push(activity)
+    }
+    const shortPage = batch.length < input.countPerPage || page + 1 >= input.pages
+    if (!shortPage) {
+      page += 1
+      continue
+    }
+    page = 0
+    modeIndex += 1
+    if (modeIndex >= LOOKUP_MODES.length) {
+      modeIndex = 0
+      character += 1
     }
   }
-  return found
+  return { activities: found, hasMore: false, cursor: null }
 }
 
 export { activityHistoryPath }

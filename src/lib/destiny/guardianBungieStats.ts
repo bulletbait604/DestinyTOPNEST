@@ -2,7 +2,8 @@
  * Live guardian stats from Bungie activity history + PGCR durations.
  */
 
-import { getActivityHistory, getPlayerProfile, getPostGameCarnageReport } from '@/lib/destiny/bungieClient'
+import { getActivityHistory, getPlayerProfile } from '@/lib/destiny/bungieClient'
+import { getCachedPostGameCarnageReport } from '@/lib/destiny/pgcrCache'
 import { parsePgcrDurationSeconds, type PgcrPayload } from '@/lib/destiny/pgcrBuildExtractor'
 import {
   durationFromActivityHistory,
@@ -75,7 +76,7 @@ async function fastestFromActivities(
     if (!instanceId) continue
     pgcrChecked++
     try {
-      const pgcr = (await getPostGameCarnageReport(instanceId, accessToken)) as PgcrPayload
+      const pgcr = (await getCachedPostGameCarnageReport(instanceId, accessToken)) as PgcrPayload
       const seconds = parsePgcrDurationSeconds(pgcr, row)
       if (seconds <= 0) continue
       const hash = row.activityDetails?.referenceId

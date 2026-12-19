@@ -8,6 +8,7 @@ import { syncHistoryDepth } from '@/lib/destiny/runLookup'
 import { SYNC_NEW_PGCR_LIMIT, SYNC_TIME_BUDGET_MS, parseSyncCursor } from '@/lib/destiny/syncBatch'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 export async function POST(req: NextRequest) {
   return destinyAuthHandler(req, async () => {

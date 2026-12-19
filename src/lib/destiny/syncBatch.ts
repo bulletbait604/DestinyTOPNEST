@@ -5,7 +5,11 @@
  */
 
 export const SYNC_NEW_PGCR_LIMIT = 8
-export const SYNC_TIME_BUDGET_MS = 20_000
+/** Stay under the browser client's ~25s abort and Vercel's 60s function limit. */
+export const SYNC_TIME_BUDGET_MS = 16_000
+export const LOOKUP_TIME_BUDGET_MS = 16_000
+export const SCORE_TIME_BUDGET_MS = 16_000
+export const LOOKUP_CLIENT_TIMEOUT_MS = 22_000
 
 export const SYNC_MODE_SPECS = [
   { mode: 4, hint: 'raid' as const, pantheonOnly: false, deep: true },

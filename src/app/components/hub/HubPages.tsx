@@ -11,6 +11,7 @@ import { PageHeader, SeasonBanner } from '@/app/components/hub/PageHeader'
 import { formatEventWhen, openHubTab, usePublicHub } from '@/app/components/hub/hubTypes'
 import { BOARD_BANNER_URL, elementBannerUrl } from '@/lib/destiny/featuredBuilds'
 import WeekChecklist from '@/app/components/hub/WeekChecklist'
+import { fetchRunLookupPages, scoreLookupRuns } from '@/lib/destiny/runLookupClient'
 import { postRunSync } from '@/lib/destiny/runSyncClient'
 
 function EmptyNote({
@@ -268,9 +269,8 @@ export function ScoreRuns({ signedIn, onLogin }: { signedIn: boolean; onLogin: (
     if (!signedIn) return
     let cancelled = false
     const params = new URLSearchParams({ pages: '5' })
-    void fetch(`/api/destiny/runs/lookup?${params.toString()}`, { credentials: 'include' })
-      .then(async (response) => (response.ok ? response.json() : null))
-      .then((json: { displayName?: string; runs?: LookupRow[] } | null) => {
+    void fetchRunLookupPages(params)
+      .then((json) => {
         if (cancelled || !json?.runs) return
         setFound(json.runs)
         setFoundName(json.displayName || '')
@@ -343,16 +343,17 @@ export function ScoreRuns({ signedIn, onLogin }: { signedIn: boolean; onLogin: (
       if (!mine && query.trim()) params.set('q', query.trim())
       params.set('pages', mine ? '5' : '8')
       if (!mine) params.set('includePrevious', '1')
-      const response = await fetch(`/api/destiny/runs/lookup?${params.toString()}`, { credentials: 'include' })
-      const json = (await response.json().catch(() => ({}))) as {
-        error?: string
-        displayName?: string
-        runs?: LookupRow[]
-      }
-      if (!response.ok) throw new Error(json.error || 'Lookup did not finish.')
+      const json = await fetchRunLookupPages(params)
       setFound(json.runs ?? [])
       setFoundName(json.displayName || '')
-      setStatus(json.runs?.length ? `Found ${json.runs.length} raid and dungeon runs.` : 'No raid or dungeon runs on those history pages.')
+      const foundCount = json.runs?.length ?? 0
+      setStatus(
+        json.hasMore
+          ? `Found ${foundCount} raid and dungeon runs. More runs are still loading.`
+          : foundCount
+            ? `Found ${foundCount} raid and dungeon runs.`
+            : 'No raid or dungeon runs on those history pages.'
+      )
     } catch (err) {
       setFound([])
       setStatus(err instanceof Error ? err.message : 'Lookup did not finish.')
@@ -370,29 +371,22 @@ export function ScoreRuns({ signedIn, onLogin }: { signedIn: boolean; onLogin: (
     setBusy(true)
     setStatus(null)
     try {
-      const response = await fetch('/api/destiny/runs/lookup', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          membershipId: pending[0]?.membershipId,
-          membershipType: pending[0]?.membershipType,
-          displayName: pending[0]?.displayName,
-          runs: pending.map((row) => ({ instanceId: row.instanceId, type: row.type })),
-        }),
+      const json = await scoreLookupRuns({
+        membershipId: pending[0]?.membershipId,
+        membershipType: pending[0]?.membershipType,
+        displayName: pending[0]?.displayName,
+        runs: pending.map((row) => ({ instanceId: row.instanceId, type: row.type })),
       })
-      const json = (await response.json().catch(() => ({}))) as { message?: string; error?: string }
-      setStatus(json.message || json.error || (response.ok ? 'Runs added.' : 'Could not add those runs.'))
-      if (response.ok) {
-        setRefreshKey((value) => value + 1)
-        setFound((current) =>
-          current.map((row) =>
-            pending.some((item) => item.instanceId === row.instanceId)
-              ? { ...row, status: 'scored', statusLabel: 'Already Scored' }
-              : row
-          )
+      setStatus(json.message || json.error || 'Runs added.')
+      const remainingIds = new Set((json.remaining ?? []).map((row) => row.instanceId))
+      setRefreshKey((value) => value + 1)
+      setFound((current) =>
+        current.map((row) =>
+          pending.some((item) => item.instanceId === row.instanceId) && !remainingIds.has(row.instanceId)
+            ? { ...row, status: 'scored', statusLabel: 'Already Scored' }
+            : row
         )
-      }
+      )
     } catch {
       setStatus('Could not add those runs.')
     } finally {
