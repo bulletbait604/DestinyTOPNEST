@@ -10,6 +10,11 @@ import JSONbig from 'json-bigint'
 
 const parseBungieJson = JSONbig({ storeAsString: true })
 
+/** Per-request cap so one stalled Bungie call cannot consume a 60s serverless limit. */
+export const BUNGIE_REQUEST_TIMEOUT_MS = 8_000
+const BUNGIE_TRANSIENT_RETRY_LIMIT = 1
+const BUNGIE_TRANSIENT_RETRY_DELAY_MS = 250
+
 export class BungieApiError extends Error {
   constructor(
     message: string,
@@ -29,16 +34,91 @@ interface BungieEnvelope<T> {
   Response: T
 }
 
+function requestTimeoutMs(requested?: number): number {
+  return requested && requested > 0 ? requested : BUNGIE_REQUEST_TIMEOUT_MS
+}
+
+function isTransientHttpStatus(status: number): boolean {
+  return status === 408 || status === 502 || status === 503 || status === 504
+}
+
+function errorCode(error: unknown): string {
+  if (!error || typeof error !== 'object') return ''
+  const direct = 'code' in error ? String((error as { code?: unknown }).code ?? '') : ''
+  if (direct) return direct
+  const cause = 'cause' in error ? (error as { cause?: unknown }).cause : undefined
+  if (cause && typeof cause === 'object' && 'code' in cause) {
+    return String((cause as { code?: unknown }).code ?? '')
+  }
+  return ''
+}
+
+export function isTransientBungieFailure(error: unknown): boolean {
+  if (error instanceof BungieApiError) return isTransientHttpStatus(error.statusCode)
+  if (!error || typeof error !== 'object') return false
+  const name = 'name' in error ? String((error as { name?: unknown }).name ?? '') : ''
+  if (name === 'AbortError' || name === 'TimeoutError') return true
+  const code = errorCode(error)
+  if (
+    code === 'ECONNRESET' ||
+    code === 'ECONNREFUSED' ||
+    code === 'ETIMEDOUT' ||
+    code === 'EAI_AGAIN' ||
+    code === 'UND_ERR_CONNECT_TIMEOUT' ||
+    code === 'UND_ERR_HEADERS_TIMEOUT' ||
+    code === 'UND_ERR_BODY_TIMEOUT' ||
+    code === 'UND_ERR_SOCKET'
+  ) {
+    return true
+  }
+  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase()
+  return (
+    message.includes('fetch failed') ||
+    message.includes('network') ||
+    message.includes('econnreset') ||
+    message.includes('socket hang up') ||
+    message.includes('aborted')
+  )
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<{ res: Response; raw: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const parent = init.signal
+  const onParentAbort = () => controller.abort()
+  if (parent) {
+    if (parent.aborted) controller.abort()
+    else parent.addEventListener('abort', onParentAbort)
+  }
+  try {
+    const res = await fetch(url, { ...init, signal: controller.signal })
+    const raw = await res.text()
+    return { res, raw }
+  } finally {
+    clearTimeout(timer)
+    parent?.removeEventListener('abort', onParentAbort)
+  }
+}
+
 async function bungieFetch<T>(
   path: string,
-  options: RequestInit & { accessToken?: string; rateLimitAttempt?: number } = {}
+  options: RequestInit & {
+    accessToken?: string
+    rateLimitAttempt?: number
+    transientAttempt?: number
+    timeoutMs?: number
+  } = {}
 ): Promise<T> {
   const apiKey = destinyApiKey()
   if (!apiKey) {
     throw new BungieApiError('Bungie sign-in is not ready on this site yet.', 503)
   }
 
-  const { accessToken, rateLimitAttempt = 0, ...fetchOptions } = options
+  const { accessToken, rateLimitAttempt = 0, transientAttempt = 0, timeoutMs, ...fetchOptions } = options
   const headers: Record<string, string> = {
     'X-API-Key': apiKey,
     ...(fetchOptions.headers as Record<string, string>),
@@ -47,32 +127,54 @@ async function bungieFetch<T>(
     headers.Authorization = `Bearer ${accessToken}`
   }
 
-  const res = await fetch(`${BUNGIE_API_BASE}${path}`, {
-    ...fetchOptions,
-    headers,
-    cache: 'no-store',
-  })
+  const retryTransient = async (): Promise<T> => {
+    await new Promise((resolve) => setTimeout(resolve, BUNGIE_TRANSIENT_RETRY_DELAY_MS))
+    return bungieFetch(path, { ...options, transientAttempt: transientAttempt + 1 })
+  }
 
-  if (res.status === 429) {
-    const delay = bungieRetryDelayMs(res.headers.get('retry-after'), rateLimitAttempt)
-    if (delay != null) {
-      await new Promise((resolve) => setTimeout(resolve, delay))
-      return bungieFetch(path, { ...options, rateLimitAttempt: rateLimitAttempt + 1 })
+  try {
+    const { res, raw } = await fetchWithTimeout(
+      `${BUNGIE_API_BASE}${path}`,
+      {
+        ...fetchOptions,
+        headers,
+        cache: 'no-store',
+      },
+      requestTimeoutMs(timeoutMs)
+    )
+
+    if (res.status === 429) {
+      const delay = bungieRetryDelayMs(res.headers.get('retry-after'), rateLimitAttempt)
+      if (delay != null) {
+        await new Promise((resolve) => setTimeout(resolve, delay))
+        return bungieFetch(path, { ...options, rateLimitAttempt: rateLimitAttempt + 1 })
+      }
+      throw new BungieApiError('Bungie rate limit reached. Try again shortly.', 429)
     }
-    throw new BungieApiError('Bungie rate limit reached. Try again shortly.', 429)
-  }
 
-  if (!res.ok) {
-    throw new BungieApiError(`Bungie HTTP ${res.status}`, res.status)
-  }
+    if (!res.ok) {
+      if (isTransientHttpStatus(res.status) && transientAttempt < BUNGIE_TRANSIENT_RETRY_LIMIT) {
+        return retryTransient()
+      }
+      throw new BungieApiError(`Bungie HTTP ${res.status}`, res.status)
+    }
 
-  const raw = await res.text()
-  const body = parseBungieJson.parse(raw) as BungieEnvelope<T>
-  if (body.ErrorCode !== 1) {
-    throw new BungieApiError(body.Message || body.ErrorStatus, 502, body.ErrorCode)
-  }
+    const body = parseBungieJson.parse(raw) as BungieEnvelope<T>
+    if (body.ErrorCode !== 1) {
+      throw new BungieApiError(body.Message || body.ErrorStatus, 502, body.ErrorCode)
+    }
 
-  return body.Response
+    return body.Response
+  } catch (error) {
+    if (error instanceof BungieApiError) throw error
+    if (isTransientBungieFailure(error) && transientAttempt < BUNGIE_TRANSIENT_RETRY_LIMIT) {
+      return retryTransient()
+    }
+    if (isTransientBungieFailure(error)) {
+      throw new BungieApiError('Bungie did not answer in time.', 504)
+    }
+    throw error
+  }
 }
 
 export interface ManifestDisplayProperties {
@@ -370,13 +472,11 @@ export async function getGroupsForMember(
 
 /** Fireteam / group roster for an activity instance (when available). */
 export async function getActivityHistoryInstance(
-  membershipType: number,
-  membershipId: string,
+  _membershipType: number,
+  _membershipId: string,
   instanceId: string
 ) {
-  return bungieFetch(
-    `/Destiny2/Stats/PostGameCarnageReport/${instanceId}/`
-  )
+  return getPostGameCarnageReport(instanceId)
 }
 
 /**

@@ -56,7 +56,7 @@ describe('run history lookup', () => {
 
   it('pages through raid and dungeon history and stops on a short page', async () => {
     const calls: number[] = []
-    const rows = await collectRaidDungeonHistory(
+    const walk = await collectRaidDungeonHistory(
       {
         membershipType: 3,
         membershipId: '999',
@@ -78,7 +78,8 @@ describe('run history lookup', () => {
       }
     )
     expect(calls).toEqual([40, 41, 820, 821])
-    expect(rows.map((row) => row.instanceId)).toEqual(['4-a', '4-b', '4-c', '82-a', '82-b', '82-c'])
+    expect(walk.hasMore).toBe(false)
+    expect(walk.activities.map((row) => row.instanceId)).toEqual(['4-a', '4-b', '4-c', '82-a', '82-b', '82-c'])
   })
 
   it('loads five history pages by default and eight when looking further back', () => {
@@ -94,7 +95,7 @@ describe('run history lookup', () => {
   it('walks raid and dungeon pages 0 through 4', async () => {
     const raidPages: number[] = []
     const dungeonPages: number[] = []
-    const rows = await collectRaidDungeonHistory(
+    const walk = await collectRaidDungeonHistory(
       {
         membershipType: 3,
         membershipId: '999',
@@ -118,7 +119,8 @@ describe('run history lookup', () => {
     )
     expect(raidPages).toEqual([0, 1, 2, 3, 4])
     expect(dungeonPages).toEqual([0, 1, 2, 3, 4])
-    expect(rows).toHaveLength(10)
+    expect(walk.activities).toHaveLength(10)
+    expect(walk.hasMore).toBe(false)
     expect(isRunInActiveSeasonPacific('2026-01-15T00:00:00.000Z', new Date('2026-10-20T00:00:00.000Z'), true)).toBe(false)
     expect(isRunInActiveSeasonPacific('2026-10-20T00:00:00.000Z', new Date('2026-10-20T00:00:00.000Z'), false)).toBe(true)
     expect(recentRunsFrom([{ completedAt: '2026-01-15T00:00:00.000Z', scoredInActiveSeason: true }], 5)).toHaveLength(1)
@@ -145,6 +147,29 @@ describe('run history lookup', () => {
     expect(runsToScore(rows).map((row) => row.instanceId)).toEqual(['1'])
     expect(parseLookupQuery('Ada-1#1234').kind).toBe('name')
     expect(parseLookupQuery('123456789').kind).toBe('pgcr')
+  })
+
+  it('returns partial history and a continuation cursor when the lookup budget is spent', async () => {
+    const walk = await collectRaidDungeonHistory(
+      {
+        membershipType: 3,
+        membershipId: '999',
+        characterIds: ['111'],
+        pages: 5,
+        countPerPage: 1,
+        timeBudgetMs: 25,
+      },
+      async (_type, _id, _character, mode, _count, _token, page = 0) => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        return {
+          activities: [{ activityDetails: { instanceId: `${mode}-${page}` }, period: '2026-10-02T00:00:00.000Z' }],
+        }
+      }
+    )
+    expect(walk.activities.length).toBeGreaterThan(0)
+    expect(walk.activities.length).toBeLessThan(10)
+    expect(walk.hasMore).toBe(true)
+    expect(walk.cursor).toEqual(expect.objectContaining({ character: 0 }))
   })
 
   it('keeps a clear on the season board only when it is inside the window', () => {

@@ -38,4 +38,5 @@ export const DESTINY_COLLECTIONS = {
   askFeedback: 'destiny_ask_feedback',
   guardianRatings: 'destiny_guardian_ratings',
   rateLimits: 'destiny_rate_limits',
+  pgcrCache: 'destiny_pgcr_cache',
 } as const

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyAuth } from '@/lib/auth/verifyAuth'
 import { destinyAuthHandler } from '@/lib/destiny/apiHandler'
-import { getPostGameCarnageReport, getPlayerProfile, searchPlayer } from '@/lib/destiny/bungieClient'
+import { getPlayerProfile, searchPlayer } from '@/lib/destiny/bungieClient'
+import { getCachedPostGameCarnageReport } from '@/lib/destiny/pgcrCache'
 import { getDestinyUserByBungieMembershipId, getDestinyUserBySiteUserId, getValidAccessToken } from '@/lib/destiny/destinyUserStore'
 import { resolveActivityByHash } from '@/lib/destiny/manifest'
 import { invalidateOverviewCache } from '@/lib/destiny/overviewCache'
@@ -10,6 +11,7 @@ import {
   buildLookupRows,
   collectRaidDungeonHistory,
   HISTORY_PAGE_SIZE,
+  parseHistoryWalkCursor,
   parseLookupQuery,
   syncHistoryDepth,
   type HistoryActivity,
@@ -17,9 +19,11 @@ import {
 import { resolveUnregisteredKickOwner } from '@/lib/destiny/kickGuardians'
 import { scoreSelectedRuns } from '@/lib/destiny/runIngestion'
 import { getRunRecordsByPgcrIds } from '@/lib/destiny/store'
+import { LOOKUP_TIME_BUDGET_MS, SCORE_TIME_BUDGET_MS } from '@/lib/destiny/syncBatch'
 import type { ActivityType } from '@/lib/destiny/types'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 type ProfileShape = { characters?: { data?: Record<string, unknown> } }
 
@@ -66,13 +70,14 @@ export async function GET(req: NextRequest) {
       pages: Number.isFinite(requestedPages) && requestedPages > 0 ? requestedPages : undefined,
     }).pages
     scheduleScoringHistoryBackfill()
+    const lookupStarted = Date.now()
 
     let membershipId = params.get('membershipId')?.trim() || ''
     let membershipType = Number(params.get('membershipType') || '') || 0
     let displayName = stored?.bungieDisplayName || 'Guardian'
 
     if (parsed.kind === 'pgcr') {
-      const pgcr = (await getPostGameCarnageReport(parsed.pgcrId, accessToken)) as {
+      const pgcr = (await getCachedPostGameCarnageReport(parsed.pgcrId, accessToken)) as {
         period?: string
         activityDetails?: { instanceId?: string; mode?: number; modes?: number[]; referenceId?: number; directorActivityHash?: number }
         entries?: unknown[]
@@ -101,7 +106,14 @@ export async function GET(req: NextRequest) {
         membershipType: membershipType || 3,
         displayName,
       })
-      return NextResponse.json({ displayName, membershipId, membershipType: membershipType || 3, runs: rows })
+      return NextResponse.json({
+        displayName,
+        membershipId,
+        membershipType: membershipType || 3,
+        runs: rows,
+        hasMore: false,
+        cursor: null,
+      })
     }
 
     if (parsed.kind === 'name') {
@@ -129,24 +141,38 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Bungie did not share characters for that Guardian.' }, { status: 404 })
     }
 
-    const activities = await collectRaidDungeonHistory({
+    const walk = await collectRaidDungeonHistory({
       membershipType,
       membershipId,
       characterIds,
       pages,
       countPerPage: HISTORY_PAGE_SIZE,
       accessToken,
+      timeBudgetMs: Math.max(0, LOOKUP_TIME_BUDGET_MS - (Date.now() - lookupStarted)),
+      cursor: parseHistoryWalkCursor({
+        character: params.get('character'),
+        mode: params.get('mode'),
+        page: params.get('page'),
+      }),
     })
-    const existing = await getRunRecordsByPgcrIds(activities.map((row) => row.instanceId))
+    const existing = await getRunRecordsByPgcrIds(walk.activities.map((row) => row.instanceId))
     const runs = buildLookupRows({
-      activities,
+      activities: walk.activities,
       existing,
-      names: await activityNames(activities),
+      names: await activityNames(walk.activities),
       membershipId,
       membershipType,
       displayName,
     })
-    return NextResponse.json({ displayName, membershipId, membershipType, runs })
+    return NextResponse.json({
+      displayName,
+      membershipId,
+      membershipType,
+      runs,
+      hasMore: walk.hasMore,
+      cursor: walk.cursor,
+      message: walk.hasMore ? 'More runs are still loading.' : undefined,
+    })
     } catch (error) {
       console.error('[destiny/runs/lookup]', error)
       return NextResponse.json({ error: 'Bungie did not return that history. Try again in a moment.' }, { status: 502 })
@@ -192,8 +218,9 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-      const result = await scoreSelectedRuns(target, runs)
+      const result = await scoreSelectedRuns(target, runs, { timeBudgetMs: SCORE_TIME_BUDGET_MS })
       if (result.synced > 0 || result.imported > 0) invalidateOverviewCache()
+      const added = `Added ${result.synced} run(s) to scoring${result.imported ? ` · ${result.imported} new` : ''}.`
       return NextResponse.json({
         ok: true,
         synced: result.synced,
@@ -201,7 +228,9 @@ export async function POST(req: NextRequest) {
         flagged: result.flagged,
         skipped: result.skipped,
         newRuns: result.newRuns,
-        message: `Added ${result.synced} run(s) to scoring${result.imported ? ` · ${result.imported} new` : ''}.`,
+        hasMore: result.hasMore,
+        remaining: result.remaining ?? [],
+        message: result.hasMore ? `${added} More runs are still loading.` : added,
       })
     } catch (error) {
       console.error('[destiny/runs/lookup]', error)

@@ -148,6 +148,10 @@
       "memory": 1024,
       "maxDuration": 60
     },
+    "src/app/api/destiny/runs/lookup/route.ts": {
+      "memory": 1024,
+      "maxDuration": 60
+    },
     "src/app/api/destiny/auth/bungie/callback/route.ts": {
       "memory": 1024
     },
