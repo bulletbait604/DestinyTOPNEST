@@ -5,6 +5,7 @@ import { cronSecret } from '@/lib/destiny/env'
 import { getWeeklyResetState } from '@/lib/destiny/weeklyRotation'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 /**
  * Vercel cron — Tuesday 17:10 UTC, ten minutes after the weekly reset.
@@ -22,8 +23,18 @@ export async function GET(req: NextRequest) {
   }
 
   const now = new Date()
-  await refreshLiveWeeklyRotation(now)
+  try {
+    await refreshLiveWeeklyRotation(now)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'unknown error'
+    console.warn('[weekly] cron refresh failed:', message)
+  }
   const state = getWeeklyResetState(now)
+  if (state.rotationSource === 'schedule') {
+    console.warn('[weekly] cron finished on the backup calendar', state.weekStart)
+  } else {
+    console.info('[weekly] cron cached', state.rotationSource, 'rotation for', state.weekStart)
+  }
   return NextResponse.json({
     weekStart: state.weekStart,
     rotationSource: state.rotationSource,

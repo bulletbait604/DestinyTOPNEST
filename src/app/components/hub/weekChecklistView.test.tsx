@@ -56,6 +56,7 @@ describe('week checklist view', () => {
     expect(html).toContain('Not yet')
     expect(html).toContain('Featured raids and dungeons this week.')
     expect(html).not.toContain('From Bungie milestones.')
+    expect(html).not.toContain('Backup list.')
     expect(html).toContain('Checked raid and dungeon history')
     expect(html).not.toContain('Sign in to check your clears')
   })
@@ -76,5 +77,20 @@ describe('week checklist view', () => {
     expect(html).toContain('Try again')
     expect(html).toContain(snapshot.featuredRaids[0]!)
     expect(html).toContain('Not checked')
+  })
+
+  it('shows a quiet backup-list note when the weekly source is the static calendar', () => {
+    const base = weekViewFromSnapshot(snapshot, false)
+    const html = renderToStaticMarkup(
+      createElement(WeekChecklistView, {
+        model: {
+          ...base,
+          rotationSource: 'schedule',
+          sourceLabel: 'Live milestones were unavailable. This list is the backup calendar.',
+        },
+      })
+    )
+    expect(html).toContain('Backup list. Live weekly rotation is unavailable.')
+    expect(html).toContain(snapshot.featuredRaids[0]!)
   })
 })

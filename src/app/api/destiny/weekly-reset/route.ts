@@ -8,15 +8,24 @@ import { cacheControlUntilWeeklyReset, getWeeklyResetState } from '@/lib/destiny
  * The CDN entry expires at the next Tuesday 17:00 UTC reset.
  */
 export const dynamic = 'force-dynamic'
+export const maxDuration = 30
 
 export async function GET() {
   const now = new Date()
-  await refreshLiveWeeklyRotationBounded(now)
+  try {
+    await refreshLiveWeeklyRotationBounded(now)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'unknown error'
+    console.warn('[weekly-reset] rotation refresh failed:', message)
+  }
   const state = getWeeklyResetState(now)
   const res = NextResponse.json(state)
+  const live = state.rotationSource === 'bungie' || state.rotationSource === 'web' || state.rotationSource === 'mixed'
   res.headers.set(
     'Cache-Control',
-    cacheControlUntilWeeklyReset(now, { scope: 'public', maxAge: 60, staleWhileRevalidate: 60 })
+    live
+      ? cacheControlUntilWeeklyReset(now, { scope: 'public', maxAge: 60, staleWhileRevalidate: 60 })
+      : 'public, max-age=0, s-maxage=15, stale-while-revalidate=15'
   )
   return res
 }
