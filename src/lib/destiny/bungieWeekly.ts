@@ -433,12 +433,15 @@ export async function refreshLiveWeeklyRotation(
     deps.store ?? (defaultPath ? { read: readMongoWeeklyRotation, write: writeMongoWeeklyRotation } : undefined)
 
   const weekStart = weekStartFor(now)
-  if (getLiveFeaturedWeek(weekStart, now.getTime())) return
+  const memory = getLiveFeaturedWeek(weekStart, now.getTime())
+  if (memory && memory.source !== 'web') return
+  let cachedWeb: LiveFeaturedWeek | null = memory?.source === 'web' ? memory : null
   if (store) {
     const cached = await store.read(weekStart, now.getTime())
     if (cached && (pairOf(cached.raids) || pairOf(cached.dungeons) || cached.pantheon || cached.nightfall)) {
       setLiveFeaturedWeek(cached, now.getTime())
-      return
+      if (cached.source !== 'web') return
+      cachedWeb = cached
     }
   }
   if (failure && failure.weekStart === weekStart && now.getTime() < failure.untilMs) {
@@ -460,7 +463,15 @@ export async function refreshLiveWeeklyRotation(
       warnWeekly('Bungie milestone refresh failed', errorMessage(error))
     }
     const bungieComplete = Boolean(pairOf(bungie?.raids) && pairOf(bungie?.dungeons))
-    if (!bungieComplete && loadWeb) {
+    if (!bungieComplete && cachedWeb) {
+      web = {
+        raids: cachedWeb.raids ?? [],
+        dungeons: cachedWeb.dungeons ?? [],
+        pantheon: cachedWeb.pantheon,
+        nightfall: cachedWeb.nightfall,
+        endsAtMs: cachedWeb.expiresAtMs,
+      }
+    } else if (!bungieComplete && loadWeb) {
       try {
         web = await loadWeb(now)
       } catch (error) {

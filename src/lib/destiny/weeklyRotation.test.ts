@@ -467,4 +467,37 @@ describe('live rotation cache', () => {
     expect(state.featuredRaids.map((raid) => raid.name)).toEqual(['Vow of the Disciple', 'Last Wish'])
     expect(state.featuredDungeons.map((dungeon) => dungeon.name)).toEqual(['Prophecy', "Vesper's Host"])
   })
+
+  it('retries Bungie when the cached week only came from a reset post', async () => {
+    const now = new Date('2026-10-14T12:00:00.000Z')
+    let writes = 0
+    await refreshLiveWeeklyRotation(now, {
+      loadBungie: async () => ({
+        raids: ['Vow of the Disciple', 'Last Wish'],
+        dungeons: [],
+      }),
+      loadWeb: async () => {
+        throw new Error('scrape should not run when a web cache already exists')
+      },
+      store: {
+        read: async () => ({
+          weekStart: '2026-10-13',
+          expiresAtMs: new Date('2026-10-20T17:00:00.000Z').getTime(),
+          raids: ['Vow of the Disciple', 'Last Wish'],
+          dungeons: ['Prophecy', "Vesper's Host"],
+          nightfall: 'Warden of Nothing',
+          source: 'web',
+        }),
+        write: async (entry) => {
+          writes += 1
+          expect(entry.source).toBe('mixed')
+        },
+      },
+    })
+    const state = getWeeklyResetState(now)
+    expect(writes).toBe(1)
+    expect(state.rotationSource).toBe('mixed')
+    expect(state.featuredRaids.map((raid) => raid.name)).toEqual(['Vow of the Disciple', 'Last Wish'])
+    expect(state.featuredDungeons.map((dungeon) => dungeon.name)).toEqual(['Prophecy', "Vesper's Host"])
+  })
 })
