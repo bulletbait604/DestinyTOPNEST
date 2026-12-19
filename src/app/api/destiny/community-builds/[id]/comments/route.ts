@@ -32,10 +32,11 @@ function presentComment(
   }
 }
 
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    if (!isCommunityBuildId(params.id)) return communityBuildError('Build not found.', 404)
-    const build = await getCommunityBuild(params.id)
+    const { id } = await params
+    if (!isCommunityBuildId(id)) return communityBuildError('Build not found.', 404)
+    const build = await getCommunityBuild(id)
     if (!build) return communityBuildError('Build not found.', 404)
 
     const viewer = await readCommunityBuildViewer(req)
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       return communityBuildError('Build not found.', 404)
     }
 
-    const comments = await listCommunityBuildComments(params.id, viewer.staff)
+    const comments = await listCommunityBuildComments(id, viewer.staff)
     return communityBuildJson({
       comments: comments.map((comment) => presentComment(comment, userId)),
     })
@@ -55,9 +56,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
   return destinyAuthHandler(req, async () => {
-    if (!isCommunityBuildId(params.id)) return communityBuildError('Build not found.', 404)
+    if (!isCommunityBuildId(id)) return communityBuildError('Build not found.', 404)
     const authUser = await verifyAuth(req)
     const body = await readJsonObject(req)
     const parsed = validateCommunityBuildComment(body ?? {})
@@ -70,7 +72,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     }
 
     const created = await addCommunityBuildComment({
-      buildId: params.id,
+      buildId: id,
       authorUserId: userId,
       authorDisplayName: authUser.displayName,
       body: parsed.text,

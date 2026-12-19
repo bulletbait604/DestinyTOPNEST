@@ -282,7 +282,7 @@ export async function applyToFlierTeamRoom(
     {
       $push: { pendingApplications: application },
       $set: { updatedAt: new Date().toISOString() },
-    }
+    } as never
   )
 
   return { ok: true }
@@ -548,7 +548,7 @@ export async function inviteToAppLobby(input: {
     {
       $push: { pendingInvites: invite },
       $set: { updatedAt: new Date().toISOString() },
-    }
+    } as never
   )
 
   return { ok: true, invite }

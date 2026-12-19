@@ -27,13 +27,13 @@ interface ActionBody {
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { lobbyId: string } }
+  { params }: { params: Promise<{ lobbyId: string }> }
 ) {
+  const { lobbyId } = await params
   return destinyAuthHandler(req, async () => {
     const authUser = await verifyAuth(req)
     const userId = authUser.username.toLowerCase()
     const stored = await getDestinyUserBySiteUserId(userId)
-    const lobbyId = params.lobbyId
 
     if (!stored?.oauth) {
       return NextResponse.json({ error: 'Reconnect Bungie.' }, { status: 401 })
@@ -162,10 +162,11 @@ export async function POST(
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { lobbyId: string } }
+  { params }: { params: Promise<{ lobbyId: string }> }
 ) {
+  const { lobbyId } = await params
   return destinyAuthHandler(req, async () => {
-    const lobby = await getLobbyById(params.lobbyId)
+    const lobby = await getLobbyById(lobbyId)
     if (!lobby) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const [enriched] = await enrichLobbies([lobby])
     return NextResponse.json({ lobby: enriched })

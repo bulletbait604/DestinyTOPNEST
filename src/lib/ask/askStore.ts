@@ -21,11 +21,21 @@ async function collection(name: string) {
   return client.db(getMongoDbName()).collection(name)
 }
 
+async function askCacheCollection() {
+  const client = await clientPromise
+  return client.db(getMongoDbName()).collection<{
+    _id: string
+    answer?: unknown
+    sources?: unknown
+    createdAt?: unknown
+  }>(DESTINY_COLLECTIONS.askCache)
+}
+
 export async function readAskCache(question: string, context: string): Promise<AskCacheRecord | null> {
   if (!process.env.MONGODB_URI?.trim()) return null
   try {
     const answerId = askCacheKey(question, context)
-    const doc = await (await collection(DESTINY_COLLECTIONS.askCache)).findOne({ _id: answerId })
+    const doc = await (await askCacheCollection()).findOne({ _id: answerId })
     if (!doc || typeof doc.answer !== 'string') return null
     const createdAt = typeof doc.createdAt === 'string' ? doc.createdAt : ''
     if (!askCacheIsFresh(createdAt, Date.now(), ASK_CACHE_MS)) return null
@@ -50,7 +60,7 @@ export async function writeAskCache(input: {
   if (!process.env.MONGODB_URI?.trim() || input.answer.trim().length < 20) return null
   const answerId = askCacheKey(input.question, input.context)
   try {
-    await (await collection(DESTINY_COLLECTIONS.askCache)).updateOne(
+    await (await askCacheCollection()).updateOne(
       { _id: answerId },
       {
         $set: {

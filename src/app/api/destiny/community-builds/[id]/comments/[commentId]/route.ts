@@ -8,16 +8,17 @@ import { deleteCommunityBuildComment } from '@/lib/destiny/communityBuildStore'
 
 export const dynamic = 'force-dynamic'
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string; commentId: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string; commentId: string }> }) {
+  const { id, commentId } = await params
   return destinyAuthHandler(req, async () => {
-    if (!isCommunityBuildId(params.id) || !isCommunityBuildId(params.commentId)) {
+    if (!isCommunityBuildId(id) || !isCommunityBuildId(commentId)) {
       return communityBuildError('Comment not found.', 404)
     }
     const authUser = await verifyAuth(req)
     const viewer = await readCommunityBuildViewer(req)
     const result = await deleteCommunityBuildComment(
-      params.id,
-      params.commentId,
+      id,
+      commentId,
       authUser.username.toLowerCase(),
       viewer.staff
     )

@@ -9,9 +9,10 @@ const MEMBERSHIP_TYPES = new Set([1, 2, 3, 6])
 /** Public guardian profile by Bungie membership id. */
 export async function GET(
   req: NextRequest,
-  { params }: { params: { membershipId: string } }
+  { params }: { params: Promise<{ membershipId: string }> }
 ) {
-  const membershipId = params.membershipId?.trim() ?? ''
+  const { membershipId: rawMembershipId } = await params
+  const membershipId = rawMembershipId?.trim() ?? ''
   if (!isMembershipId(membershipId)) {
     return NextResponse.json({ error: 'That membership id is not valid.' }, { status: 400 })
   }

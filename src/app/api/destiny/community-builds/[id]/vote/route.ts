@@ -8,16 +8,17 @@ import { toggleCommunityBuildVote } from '@/lib/destiny/communityBuildStore'
 
 export const dynamic = 'force-dynamic'
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
   return destinyAuthHandler(req, async () => {
-    if (!isCommunityBuildId(params.id)) return communityBuildError('Build not found.', 404)
+    if (!isCommunityBuildId(id)) return communityBuildError('Build not found.', 404)
     const authUser = await verifyAuth(req)
     const userId = authUser.username.toLowerCase()
     const limited = takeCommunityBuildRateLimit({ userId, action: 'react' })
     if (!limited.ok) {
       return communityBuildError('Too many votes. Try again shortly.', 429, limited.retryAfterSec)
     }
-    const result = await toggleCommunityBuildVote(params.id, userId)
+    const result = await toggleCommunityBuildVote(id, userId)
     if (!result.ok) return communityBuildError(result.error, result.status)
     return communityBuildJson({ upvoted: result.active, upvoteCount: result.count })
   })

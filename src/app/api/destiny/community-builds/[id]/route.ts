@@ -25,9 +25,9 @@ function buildId(params: { id: string }): string | null {
   return isCommunityBuildId(params.id) ? params.id : null
 }
 
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const id = buildId(params)
+    const id = buildId(await params)
     if (!id) return communityBuildError('Build not found.', 404)
 
     let build = null
@@ -64,9 +64,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const resolved = await params
   return destinyAuthHandler(req, async () => {
-    const id = buildId(params)
+    const id = buildId(resolved)
     if (!id) return communityBuildError('Build not found.', 404)
 
     const authUser = await verifyAuth(req)
@@ -102,9 +103,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   })
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const resolved = await params
   return destinyAuthHandler(req, async () => {
-    const id = buildId(params)
+    const id = buildId(resolved)
     if (!id) return communityBuildError('Build not found.', 404)
 
     const authUser = await verifyAuth(req)

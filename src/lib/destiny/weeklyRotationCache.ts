@@ -3,6 +3,7 @@
  * handlers read it so a cold instance does not wait on Bungie.
  */
 
+import type { Document } from 'mongodb'
 import clientPromise from '@/lib/mongodb'
 import { getMongoDbName } from '@/lib/database'
 import { DESTINY_COLLECTIONS } from '@/lib/destiny/collections'
@@ -29,7 +30,7 @@ export async function readMongoWeeklyRotation(weekStart: string, nowMs: number):
     const client = await clientPromise
     const doc = await client
       .db(getMongoDbName())
-      .collection(DESTINY_COLLECTIONS.weeklyRotation)
+      .collection<Document & { _id: string }>(DESTINY_COLLECTIONS.weeklyRotation)
       .findOne({ _id: weekStart })
     if (!doc) return null
     const expiresAtMs = doc.expiresAt instanceof Date ? doc.expiresAt.getTime() : Date.parse(String(doc.expiresAt ?? ''))
@@ -56,7 +57,7 @@ export async function writeMongoWeeklyRotation(entry: LiveFeaturedWeek): Promise
     const client = await clientPromise
     await client
       .db(getMongoDbName())
-      .collection(DESTINY_COLLECTIONS.weeklyRotation)
+      .collection<Document & { _id: string }>(DESTINY_COLLECTIONS.weeklyRotation)
       .updateOne(
         { _id: entry.weekStart },
         {

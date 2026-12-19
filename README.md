@@ -8,7 +8,7 @@ Forked from [SDHQCC](https://github.com/bulletbait604/SDHQCC) — the Top Nest f
 
 ## Stack
 
-- Next.js 14 (App Router)
+- Next.js 15 (App Router)
 - MongoDB
 - Bungie.net API + OAuth (site login)
 

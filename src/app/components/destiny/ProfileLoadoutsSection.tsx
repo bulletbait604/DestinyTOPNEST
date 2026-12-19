@@ -57,7 +57,7 @@ export default function ProfileLoadoutsSection({
   const [section, setSection] = useState<LoadoutSection>(initialSection)
   const [selectedLoadoutId, setSelectedLoadoutId] = useState<string | null>(null)
   const [refreshingLoadouts, setRefreshingLoadouts] = useState(false)
-  const prevCharacterRef = useRef<string | undefined>()
+  const prevCharacterRef = useRef<string | undefined>(undefined)
   const {
     loadoutsByCharacter,
     builds,
