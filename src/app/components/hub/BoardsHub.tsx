@@ -227,7 +227,7 @@ export default function BoardsHub({ onLogin }: { onLogin?: () => void }) {
                     >
                       {entry.emblemUrl ? null : initial}
                     </span>
-                    <strong>{entry.bungieDisplayName}</strong>
+                    <strong className="gh-board-name">{entry.bungieDisplayName}</strong>
                     <span className="gh-points">{entry.points}</span>
                     <span className="ios-chevron" aria-hidden />
                   </button>

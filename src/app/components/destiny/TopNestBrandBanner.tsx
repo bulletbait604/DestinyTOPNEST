@@ -1,6 +1,6 @@
 ﻿'use client'
 
-import { BRAND_FULL, BRAND_LOGO_ALT, BRAND_LOGO_PATH } from '@/lib/destiny/branding'
+import { BRAND_FULL, BRAND_LOGO_ALT, BRAND_LOGO_PATH, BRAND_MARK_PATH } from '@/lib/destiny/branding'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -82,7 +82,7 @@ export function TopNestLogoMark({
 }) {
   return (
     <img
-      src={BRAND_LOGO_PATH}
+      src={BRAND_MARK_PATH}
       alt=""
       aria-hidden
       className={cn('tn-brand-mark object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]', className)}

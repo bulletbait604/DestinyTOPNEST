@@ -6,7 +6,7 @@ import { HUB_BAR, isBuildsPath, isMorePath } from '@/lib/destiny/pageCatalog'
 import { QuickRateHost } from '@/app/components/hub/QuickRate'
 import { DirectorIcon } from '@/app/components/hub/directorIcons'
 import { SeasonPointsBar } from '@/app/components/hub/PageHeader'
-import { BRAND_LOGO_ALT, BRAND_LOGO_PATH, HUB_NAME } from '@/lib/destiny/branding'
+import { BRAND_LOGO_ALT, BRAND_MARK_PATH, HUB_NAME } from '@/lib/destiny/branding'
 import { usePathname } from 'next/navigation'
 import { navigateDestinyTab, navigateGuardianSearch } from '@/lib/routing/tabUrl'
 import { DestinyLookCredit, DestinyLookMenu, useDestinyLook } from '@/app/components/hub/DestinyLook'
@@ -55,7 +55,7 @@ export default function HubChrome({
       </a>
       <header className="gh-top">
         <button type="button" className="gh-brand" onClick={() => navigateDestinyTab('overview')}>
-          <img src={BRAND_LOGO_PATH} alt={BRAND_LOGO_ALT} width={32} height={32} />
+          <img src={BRAND_MARK_PATH} alt={BRAND_LOGO_ALT} width={32} height={32} decoding="async" />
           <span>
             <strong>{HUB_NAME}</strong>
           </span>

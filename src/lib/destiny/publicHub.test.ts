@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { assemblePublicHub, HUB_SCORING, topGuardiansFromRuns } from '@/lib/destiny/publicHub'
+import type { StoredDestinyUser } from '@/lib/destiny/destinyUserStore'
 import type { FireteamLobby, RunRecord, RunTeamMember } from '@/lib/destiny/types'
 
 const NOW = new Date('2026-10-11T18:00:00.000Z')
@@ -129,5 +130,38 @@ describe('public guardian hub', () => {
     const rows = topGuardiansFromRuns(raids, NOW).filter((row) => row.board === 'raid')
     expect(rows).toHaveLength(5)
     expect(rows.map((row) => row.displayName)).toEqual(['Raider 1', 'Raider 2', 'Raider 3', 'Raider 4', 'Raider 5'])
+  })
+
+  it('fills placeholder sherpa names from stored Bungie profiles and drops unresolved rows', () => {
+    const prior = run({
+      id: 'prior-guide',
+      completedAt: '2026-10-02T18:00:00.000Z',
+      teamMembers: [member('guide', { displayName: 'Guardian' }), member('old', { displayName: 'Old Guide' })],
+    })
+    const guided = run({
+      id: 'guided-placeholder',
+      completedAt: '2026-10-08T18:00:00.000Z',
+      teamMembers: [
+        member('guide', { displayName: 'Guardian' }),
+        member('learner', { displayName: 'Learner' }),
+      ],
+    })
+    const usersById = new Map<string, StoredDestinyUser>([
+      [
+        'guide-user',
+        {
+          userId: 'guide-user',
+          bungieMembershipId: 'guide',
+          bungieDisplayName: 'Guide#0001',
+          platform: 'steam',
+        },
+      ],
+    ])
+
+    const named = assemblePublicHub({ now: NOW, runs: [prior, guided], lobbies: [], usersById })
+    expect(named.sherpas[0]?.displayName).toBe('Guide#0001')
+
+    const unresolved = assemblePublicHub({ now: NOW, runs: [prior, guided], lobbies: [] })
+    expect(unresolved.sherpas.map((row) => row.displayName)).not.toContain('Guardian')
   })
 })

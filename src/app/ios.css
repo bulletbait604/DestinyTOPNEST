@@ -327,6 +327,8 @@ h1, h2, h3, h4,
   box-shadow: var(--ios-shadow);
   padding: 12px 16px;
 }
+.gh-home-week { min-height: 28rem; }
+.gh-home-week .gh-week-panel { min-height: 26rem; }
 .gh-action-cards { display: grid; gap: 8px; }
 .gh-action-card {
   display: flex;
@@ -533,6 +535,14 @@ h1, h2, h3, h4,
   font-size: 17px;
   font-weight: 400;
 }
+.gh-board-main .gh-board-name {
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-height: 1.25;
+}
 .gh-person-main { grid-template-columns: 36px minmax(0, 1fr) auto; }
 .gh-rank {
   color: var(--ios-secondary);
@@ -600,6 +610,12 @@ h1, h2, h3, h4,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.gh-list .ios-row-copy strong {
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .ios-row-copy small,
 .gh-row-card .gh-muted,
 .gh-person .gh-muted,
@@ -642,9 +658,10 @@ h1, h2, h3, h4,
 }
 .gh-home-rank .gh-text-btn {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: left;
 }
 .gh-vote { flex: 0 0 auto; white-space: nowrap; align-items: center; }
@@ -658,8 +675,8 @@ h1, h2, h3, h4,
   .gh-bottom-nav { display: none !important; }
   .gh-nav { display: flex !important; }
   .gh-action-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .gh-action-card { flex-direction: column; align-items: flex-start; min-height: 0; }
-  .gh-action-card .gh-btn { width: auto; max-width: 100%; white-space: normal; }
+  .gh-action-card { flex-direction: column; align-items: flex-start; min-height: 8.5rem; }
+  .gh-action-card .gh-btn { width: auto; max-width: 100%; white-space: normal; min-height: 44px; }
   .gh-home-boards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
   .gh-rotation.gh-list {
     display: grid;
@@ -709,6 +726,25 @@ h1, h2, h3, h4,
 @media (max-width: 767px) {
   .gh-action-card { flex-direction: column; align-items: stretch; }
   .gh-action-card .gh-btn { width: 100%; }
+  .gh-board > li,
+  .gh-board-row { padding-left: 10px; padding-right: 10px; }
+  .gh-board-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    align-items: stretch;
+  }
+  .gh-board-main {
+    grid-template-columns: 18px 28px minmax(0, 1fr) max-content;
+    gap: 6px;
+  }
+  .gh-board-main .ios-avatar { width: 28px; height: 28px; }
+  .gh-board-main .ios-chevron { display: none; }
+  .gh-board-row .gh-vote {
+    justify-content: flex-end;
+    padding-left: 52px;
+    gap: 8px;
+  }
+  .gh-board-row .gh-mvp-badge { font-size: 12px; }
 }
 .ios-caption {
   margin: 0;
@@ -1576,4 +1612,38 @@ h1, h2, h3, h4,
   .gh-shell {
     padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px));
   }
+}
+
+.gh-not-found {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+  background: #0a0c10;
+  color: #f3f5f8;
+}
+.gh-not-found .gh-card {
+  max-width: 480px;
+  width: 100%;
+  text-align: center;
+  background: #161d27;
+  color: #f3f5f8;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+.gh-not-found h1 {
+  margin: 8px 0;
+  color: #f3f5f8;
+  font-size: 28px;
+  line-height: 1.15;
+}
+.gh-not-found .gh-muted { color: #c5ccd6; }
+.gh-not-found .gh-actions { justify-content: center; margin-top: 16px; }
+.gh-not-found .gh-btn-primary {
+  background: #73d2ff;
+  color: #071018;
+  border-color: #73d2ff;
+}
+.gh-not-found .gh-btn-ghost {
+  color: #73d2ff;
+  border-color: rgba(115, 210, 255, 0.45);
 }

@@ -9,7 +9,7 @@ import { listFeaturedCommunityBuilds } from '@/lib/destiny/communityBuildStore'
 import { featuredBuildRecords } from '@/lib/destiny/featuredBuilds'
 import { ensureFeaturedBuildsSeed } from '@/lib/destiny/featuredBuildSeed'
 import { listVerifiedFullClears } from '@/lib/destiny/store'
-import type { FireteamLobby, NightOpsEvent, RunRecord, WeeklyContractDefinition } from '@/lib/destiny/types'
+import type { FireteamLobby, NightOpsEvent, RunRecord, SherpaStanding, WeeklyContractDefinition } from '@/lib/destiny/types'
 import { resolveWeeklyContractCatalog } from '@/lib/destiny/weeklyContractCatalog'
 import { loadNightOpsEvents, loadWeeklyGoals } from '@/lib/destiny/siteContent'
 import { refreshLiveWeeklyRotationBounded } from '@/lib/destiny/bungieWeekly'
@@ -18,7 +18,7 @@ import { loadMembershipAliasMap } from '@/lib/destiny/identityNormalize'
 import { loadKickGuardianMembershipIds } from '@/lib/destiny/kickGuardians'
 import { loadUsersMap } from '@/lib/destiny/store'
 import { getVoteCountsMap } from '@/lib/destiny/voteCounts'
-import { preferBungieGlobalName } from '@/lib/destiny/guardianIdentity'
+import { isPlaceholderDisplayName, preferBungieGlobalName, primaryMembershipId } from '@/lib/destiny/guardianIdentity'
 import { mvpBoardBonus } from '@/lib/destiny/scoring'
 
 export interface PublicContractCard {
@@ -169,6 +169,52 @@ export const HUB_SCORING: PublicScoringNote[] = [
 
 const PUBLIC_VIEWER = { membershipId: 'public-hub', displayName: 'Guest' }
 
+function storedNamesByMembership(
+  usersById: Map<string, StoredDestinyUser>,
+  aliases?: ReadonlyMap<string, string>
+): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const user of Array.from(usersById.values())) {
+    const ids = [user.bungieMembershipId, ...(user.linkedMembershipIds ?? [])]
+    for (const membershipId of ids) {
+      const id = membershipId?.trim()
+      if (!id) continue
+      const primary = primaryMembershipId(id, aliases)
+      names.set(id, preferBungieGlobalName(names.get(id), user.bungieDisplayName))
+      names.set(primary, preferBungieGlobalName(names.get(primary), user.bungieDisplayName))
+    }
+  }
+  return names
+}
+
+/** Fill missing sherpa names from stored Bungie profiles, then drop unresolved placeholders. */
+export function publicSherpaRows(
+  hall: SherpaStanding[],
+  usersById: Map<string, StoredDestinyUser> = new Map(),
+  aliases?: ReadonlyMap<string, string>
+): PublicSherpaRow[] {
+  const stored = storedNamesByMembership(usersById, aliases)
+  return hall
+    .map((row) => {
+      const primary = primaryMembershipId(row.membershipId, aliases)
+      const displayName = preferBungieGlobalName(
+        preferBungieGlobalName(row.displayName, stored.get(row.membershipId)),
+        stored.get(primary)
+      )
+      return { ...row, displayName }
+    })
+    .filter((row) => !isPlaceholderDisplayName(row.displayName))
+    .slice(0, 8)
+    .map((row, index) => ({
+      rank: index + 1,
+      displayName: row.displayName,
+      title: row.title,
+      points: row.points,
+      guidedClears: row.guidedClears,
+      learnerMvps: row.learnerMvps,
+    }))
+}
+
 function publicFireteams(lobbies: FireteamLobby[]): PublicFireteamCard[] {
   return lobbies
     .filter((lobby) => lobby.status === 'open' || lobby.status === 'in_progress' || lobby.status === 'full')
@@ -271,14 +317,7 @@ export function assemblePublicHub(input: {
       description: contract.description,
       tierPoints: contract.tierPoints,
     })),
-    sherpas: sherpa.hallOfFame.slice(0, 8).map((row) => ({
-      rank: row.rank,
-      displayName: row.displayName,
-      title: row.title,
-      points: row.points,
-      guidedClears: row.guidedClears,
-      learnerMvps: row.learnerMvps,
-    })),
+    sherpas: publicSherpaRows(sherpa.hallOfFame, input.usersById ?? new Map(), input.membershipAliases),
     clans: clans.standings.slice(0, 8).map((row) => ({
       rank: row.rank,
       clanName: row.clanName,
